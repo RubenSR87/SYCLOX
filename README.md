@@ -33,6 +33,9 @@ arquitectura/     Plan, reparto, contratos y mapa de vistas
 ```
 
 - [Plan de implementación y reparto A/B](arquitectura/plan-implementacion.md)
+- [Plan del Desarrollador A](arquitectura/plan-desarrollador-a.md) y [plan del Desarrollador B](arquitectura/plan-desarrollador-b.md)
+- [Flujo de trabajo XP y orden de integración](arquitectura/flujo-xp.md)
+- [Contrato de API por sprint](arquitectura/api-v1.md)
 - [Modelo conceptual y contratos entre módulos](arquitectura/modelo-y-contratos.md)
 - [Mapa de vistas y rutas](arquitectura/mapa-vistas.md)
 

@@ -15,6 +15,8 @@
 
 En la demostración se pueden filtrar datos de ejemplo, consultar detalles, cambiar pestañas y ajustar el margen del cotizador. Los formularios simulan la acción y las dos zonas de navegación son públicas en local. Autenticación, autorización, almacenamiento, operaciones persistentes y archivos privados corresponden a la implementación funcional. El [mapa de vistas](mapa-vistas.md) separa rutas disponibles y estados previstos.
 
+Para ejecutar el trabajo, consulten los planes de [Desarrollador A](plan-desarrollador-a.md) y [Desarrollador B](plan-desarrollador-b.md). El [flujo XP](flujo-xp.md) explica cómo repartir e integrar las entregas. El [contrato de API](api-v1.md) identifica el responsable, la entrada, la respuesta y la comprobación de cada endpoint.
+
 ## Secuencia y reparto entre dos desarrolladores
 
 El cronograma FGAP080 registra cuatro sprints. El quinto bloque de este plan es una **propuesta de integración y cierre** que desarrolla el alcance solicitado sin reasignar los hitos históricos. Los repartos de los sprints 2 a 5 son propuestas de trabajo. El Sprint 1 mantiene FGAP120.

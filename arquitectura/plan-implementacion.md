@@ -1,60 +1,70 @@
-# Plan de implementación de SYCLOX
+# Plan maestro de implementación de SYCLOX
 
-**Base del 30 de noviembre de 2026.** El repositorio contiene un monolito modular con Next.js App Router y TypeScript. Ya se pueden recorrer los módulos en escritorio y móvil y revisar tres vistas adaptadas del prototipo de Stitch. La implementación funcional avanza por historia de usuario manteniendo una sola aplicación, con reglas y datos en el servidor.
+SYCLOX es la PWA industrial de HANEX para gestionar componentes, cotizaciones, fabricación, calidad, materiales, posventa y el portal cliente. El objetivo inmediato es pasar de vistas navegables a entregas que lean y guarden datos reales del servidor. La base ya usa Next.js App Router y TypeScript y conserva el diseño de Stitch en el dashboard, la ficha técnica y el cotizador.
 
-## Decisiones y punto de partida
+## Empezar por una entrega
 
-| Decisión | Estado | Aplicación |
+1. Elegir un ID en el [plan de A](plan-desarrollador-a.md) o el [plan de B](plan-desarrollador-b.md). Cada ficha indica qué archivos tocar, qué datos necesita, qué endpoints le pertenecen y qué resultado debe demostrar.
+2. Usar las reglas y ejemplos del [modelo de dominio](modelo-y-contratos.md) y buscar el mismo ID en el [contrato de API](api-v1.md) para obtener los campos y respuestas. Los tres documentos están en el repositorio. Las vistas y recursos visuales ya están en `src` y `public/media/stitch`.
+3. Implementar la regla en el módulo dueño, conectarla al endpoint y luego a la pantalla existente. Al entregar, indicar qué caso se comprobó, cómo repetirlo y qué dependencia concreta sigue pendiente.
+
+Asignación lista para copiar al agente desde un clon de SYCLOX.
+
+> Implementa **A1-03** según `arquitectura/plan-desarrollador-a.md`. Consulta las secciones enlazadas del modelo y el contrato de API para esa entrega. Reutiliza las vistas existentes. Deja los endpoints y pantallas de la ficha funcionando con sus casos de aceptación. Entrega los archivos cambiados, comandos y resultados de verificación, y cualquier dependencia pendiente.
+
+Cambia el ID y el archivo de A o B para asignar otra entrega. El desarrollador responsable decide cuándo integrar. Si dos fichas cambian el mismo archivo o caso de uso, integra primero la que aporta el contrato y actualiza la rama de la siguiente. Las reglas propuestas en este plan son referencias de implementación. Registra en el contrato cualquier cambio que afecte al consumidor, junto con su ajuste de código.
+
+## Punto de partida del repositorio
+
+| Área | Ya disponible | Entrega funcional |
 | --- | --- | --- |
-| Next.js como framework principal | Acordado | Una aplicación para interfaz y servidor. App Router y TypeScript ya configurados. |
-| Identidad visual de HANEX | Aplicada en la base | Amarillo #F5C400, negro, blanco, Inter y JetBrains Mono. Fotos ilustrativas y plano de Stitch incluidos como recursos locales. |
-| PostgreSQL, Prisma y Better Auth | Propuesta previa por ratificar | El Sprint 1 adapta el modelo relacional a la biblioteca aprobada y crea las migraciones necesarias. |
-| Matriz de perfiles y permisos | Avance por validar | B lidera su definición. A implementa las comprobaciones en servidor con las reglas acordadas. |
-| PWA | Base visual lista | Manifiesto e iconos. La prueba de instalación se hará en un entorno compatible. El alcance inicial requiere red para consultar datos privados o registrar cambios. |
-| Alojamiento | Diferido | Desarrollo local reproducible con `npm ci`; decisión de infraestructura cuando el equipo la programe. |
+| Aplicación | Next.js App Router, React, TypeScript y scripts de lint, tipos y build | Casos de uso, endpoints y persistencia por historia. |
+| Interfaz | Vistas de escritorio y móvil, amarillo `#F5C400`, negro, blanco, Inter y JetBrains Mono | Sustituir los datos de ejemplo y los envíos de `PreviewForm` en la ruta de cada ficha. Reutilizar composición y navegación. |
+| Identidad | Formulario, mensajes visuales, layouts internos y cliente | Cuentas habilitadas, sesión, permisos por acción y aislamiento. Hoy los recorridos de la demostración abren sin cuenta. |
+| PWA | Manifiesto e iconos | Verificar instalación donde el navegador lo permita y conservar acceso a datos privados únicamente en línea. |
+| Integraciones | Referencias a EMITE e historial de muestra | Ingresar referencias comerciales manualmente y consultar antecedentes existentes en el sistema. El proveedor de alojamiento se decide después. |
 
-En la demostración se pueden filtrar datos de ejemplo, consultar detalles, cambiar pestañas y ajustar el margen del cotizador. Los formularios simulan la acción y las dos zonas de navegación son públicas en local. Autenticación, autorización, almacenamiento, operaciones persistentes y archivos privados corresponden a la implementación funcional. El [mapa de vistas](mapa-vistas.md) separa rutas disponibles y estados previstos.
+Instalación local con Node.js según `.node-version` y `package.json`. Usar `npm ci` y `npm run dev`. Las vistas actuales y sus rutas están en el [mapa de pantallas](mapa-vistas.md). La rama funcional de cada entrega se verifica con `npm run lint`, `npm run typecheck` y `npm run build`.
 
-Para ejecutar el trabajo, consulten los planes de [Desarrollador A](plan-desarrollador-a.md) y [Desarrollador B](plan-desarrollador-b.md). El [flujo XP](flujo-xp.md) explica cómo repartir e integrar las entregas. El [contrato de API](api-v1.md) identifica el responsable, la entrada, la respuesta y la comprobación de cada endpoint.
+## Orden de entrega y dependencias
 
-## Secuencia y reparto entre dos desarrolladores
-
-El cronograma FGAP080 registra cuatro sprints. El quinto bloque de este plan es una **propuesta de integración y cierre** que desarrolla el alcance solicitado sin reasignar los hitos históricos. Los repartos de los sprints 2 a 5 son propuestas de trabajo. El Sprint 1 mantiene FGAP120.
-
-| Sprint y alcance | Desarrollador A | Desarrollador B | Resultado para revisar |
+| Tramo | Desarrollador A | Desarrollador B | Prueba que habilita el tramo siguiente |
 | --- | --- | --- | --- |
-| **1 · Base PWA, acceso, catálogo y órdenes iniciales** | HU13 tareas 1.2–1.5. HU02 tareas 3.1–3.5. HU04 listado y filtros 4.3, y prueba integrada 4.6. **56 h documentadas.** | HU13 matriz de acceso 1.1. HU01 tareas 2.1–2.6. HU04 modelo, formulario, detalle y restricciones 4.1, 4.2, 4.4 y 4.5. **55 h documentadas.** | Cuenta habilitada entra y sale, consulta la ficha y sus documentos autorizados, y encuentra una orden asociada a un pedido aceptado. |
-| **2 · Cotización y continuidad de órdenes** | **HU03** cálculo preliminar, selección de antecedentes, supuestos, advertencias, borrador y versiones. Dueño de la edición del cotizador. | **HU11** revisión de precio y fecha, aprobación por versión, observación, rechazo y publicación autorizada. Completa con A la continuidad de **HU04** iniciada en S1. | Flujo interno desde componente o solicitud de ejemplo hasta decisión humana y pedido aceptado asociado a una orden. La versión modificada vuelve a revisión. |
-| **3 · Producción, calidad y materiales** | **HU05 y HU06** secuencia manual, avisos de conflicto, asignación, captura de avances, saldo y ajustes auditables. | **HU07 y HU08** inspecciones y certificados, bloqueo de entrega por no conformidad, consumos por orden y su trazabilidad. | Una orden programada conserva historial de avances, consumos e inspecciones. Una no conformidad impide pasar a entrega. |
-| **4 · Posventa, portal y validación humana** | **HU14 y HU15** solicitudes, bandeja interna, adjuntos, estados, pedidos y vista de cotizaciones publicadas. Integra HU13 y la publicación de HU11 al portal. | **HU09, HU10 y HU12** seguimiento interno, encuestas e incidencias del cliente, validación de evidencia y recomendaciones. Integra esos resultados a la trazabilidad. | El cliente accede a su empresa, envía una solicitud y un reporte y ve estados permitidos. El especialista evalúa el reporte y conserva la fuente original. |
-| **5 · Integración y cierre propuesto** | Dirige las pruebas de acceso, aislamiento entre dos empresas, navegación móvil, instalación PWA y publicación al portal. Resuelve defectos de sus módulos. | Dirige las pruebas de rastreo pedido–orden–entrega–campo, transiciones de calidad, evidencia y preparación de datos de demostración. Resuelve defectos de sus módulos. | A y B ejecutan los recorridos completos, revisan los criterios de las 15 HU y dejan registro de defectos, instalación y aceptación. |
+| **1 · Acceso, catálogo y orden** | `A1-01`–`A1-04` · HU13 1.2–1.5, HU02 y HU04 4.3/4.6. **56 h de FGAP120.** | `B1-01`–`B1-05` · HU13 1.1, HU01 y HU04 4.1/4.2/4.4/4.5. **55 h de FGAP120.** | Cuenta activa consulta la ficha y el plano permitido. Planeamiento crea una orden desde un pedido aceptado de prueba y A la encuentra en el listado. Otra empresa queda fuera. |
+| **2 · Cotización humana y pedido** | `A2-01`–`A2-03` · HU03. Cálculo, borradores, versiones y envío a revisión. | `B2-01`–`B2-03` · HU11 y continuidad de HU04. Decisión, publicación y registro de aceptación. | Versión aprobada y publicada. El pedido solo se crea después de registrar la aceptación. Editar genera otro borrador. |
+| **3 · Fabricación y trazabilidad** | `A3-01`–`A3-03` · HU05 y HU06. Programación, avances y tablero. | `B3-01`–`B3-03` · HU07 y HU08. Calidad, consumos, trazabilidad y entrega. | Orden con operaciones, avances, consumos e inspección. Una no conformidad abierta impide la entrega. |
+| **4 · Portal y posventa** | `A4-01`–`A4-02` · HU14 y HU15. Solicitud, bandeja comercial, cotizaciones publicadas y pedidos. | `B4-01`–`B4-03` · HU09, HU10 y HU12. Reportes internos y cliente, evaluación y recomendaciones. | Cliente consulta solo su empresa, envía solicitud e incidencia, y ve los estados permitidos. El especialista conserva el reporte original al evaluarlo. |
+| **5 · Integración y cierre** | `A5-01` · Acceso, portal, publicación y PWA. | `B5-01` · Fabricación, entrega, evidencia y trazabilidad. | Recorridos completos con datos persistentes de dos empresas, evidencias y corrección de defectos para las 15 HU. |
 
-FGAP080 sitúa S2 del 02 al 13/11/2026, S3 del 16 al 27/11/2026 y S4 del 30/11 al 11/12/2026, con revisión de S4 el 13/12/2026. Sus hitos son lanzamiento interno el 13/11, validación y entrega el 14/12 y cierre el 15/12. También muestra un fin de Sprint 1 el 30/11/2026 y una revisión el 30/10/2026. El equipo debe reconciliar esas fechas antes de reprogramar el trabajo. Las horas de la tabla provienen solo de FGAP120. La arquitectura y los sprints posteriores requieren su propia estimación.
+El reparto del Sprint 1 sigue FGAP120. El resto sigue la división A/B ya usada en el repositorio. Los cuatro tramos funcionales siguen FGAP080. El quinto es la propuesta de integración y cierre del plan técnico y reutiliza los módulos de los cuatro anteriores.
 
-## Archivos y límites de responsabilidad
+## Primera asignación para esta base
 
-| Área | Ubicación | Responsabilidad |
+| Avanzar en paralelo | Resultado que el otro desarrollador puede usar |
+| --- | --- |
+| A toma [A1-01](plan-desarrollador-a.md#a1-01-cuentas-y-sesión). Puede construir la resolución de sesión y sus pruebas con un proveedor de prueba inyectado mientras se ratifica la biblioteca. | Un único contexto de usuario y ámbito para páginas y casos de uso. La conexión real del formulario se integra tras ratificar la biblioteca. |
+| B toma [B1-01](plan-desarrollador-b.md#b1-01-permisos-por-operación) y [B1-02](plan-desarrollador-b.md#b1-02-alta-y-edición-de-componentes). Puede implementar validación y el caso de uso de componentes con el contrato de sesión y repositorio. | Permisos por acción, datos sintéticos y contrato de componente para que A empiece la consulta. |
+| A continúa con [A1-02](plan-desarrollador-a.md#a1-02-autorización-y-descarga-privada), [A1-03](plan-desarrollador-a.md#a1-03-consulta-de-catálogo-e-historial) y B con el plano y el pedido de prueba. | Acceso probado, ficha legible con los permisos correctos, y catálogo y órdenes conectados a los mismos datos del servidor. |
+
+## Decisiones que afectan al código
+
+| Decisión | Responsable y momento | Trabajo que puede empezar |
 | --- | --- | --- |
-| Rutas y layouts | `src/app/(acceso)`, `src/app/(interno)`, `src/app/(cliente)` | A mantiene la navegación y el acceso compartido. Cada responsable mantiene las rutas de su historia. |
-| Inicio y catálogos | `src/modules/inicio`, `src/modules/catalogo` | A consulta, ficha e historial en `catalog-views.tsx`. B alta, edición y documentos desde `part-form.tsx`. Acuerdan el contrato de componente. |
-| Comercial | `src/modules/comercial` | A edición y cálculo en `quote-editor.tsx` y solicitudes en `commercial-views.tsx`. B revisión y publicación en `approval-view.tsx`. Acuerdan el ID de versión y los datos de salida. |
-| Producción | `src/modules/produccion` | B modelo, alta, edición y detalle inicial desde `order-views.tsx`. A listado, programación y avances en `production-views.tsx`. El dato registrado actualiza el resumen compartido de orden. |
-| Calidad, materiales y posventa | `src/modules/calidad`, `src/modules/materiales`, `src/modules/posventa` | B implementa los tres módulos y acuerda con A el contrato de orden y permisos. |
-| Portal | `src/modules/portal/portal-views.tsx` y `report-views.tsx` | A solicita y consulta estados e importes publicados. B conserva sus vistas y casos de uso de reporte y encuesta. |
-| Servicios y UI compartida | `src/ui` y futuro `src/server` | A integra sesión y autorización. B acuerda los permisos y el alcance de archivos. Cambios al contrato, esquema y componentes base se revisan juntos. |
+| Base relacional, migraciones y autenticación | A propone **PostgreSQL, Prisma y Better Auth**. A y B ratifican la selección antes de instalar esos paquetes, configurar credenciales o integrar la primera migración. | Casos de uso y pruebas de identidad, catálogo y órdenes contra sus contratos. La autenticación de la aplicación requiere el proveedor real. |
+| Roles y permisos | B ratifica el vínculo perfil → permiso en `B1-01`. Las entradas de la matriz revisada están marcadas como pendientes. Todo permiso de producción parte denegado hasta que quede asignado. | Comprobaciones por permiso y ámbito con cuentas sintéticas. Confirmar primero la lectura técnica, el alta de componentes y el acceso de Planeamiento. |
+| Alcance del catálogo y del pedido | B confirma unicidad del número de parte y cardinalidad pedido–orden antes de la migración correspondiente. Referencia de S1 para pruebas `una parte del catálogo interno, un ítem por pedido de prueba, una orden por ese ítem`. | Diseñar la relación por ítem y validar cliente, componente y saldo. Mantener la cardinalidad como política de la operación hasta confirmar sus restricciones de base. |
+| Adjuntos | A y B acuerdan el adaptador privado al integrar `A1-02` y `B1-03`. Los formatos y tamaños de desarrollo se detallan en el contrato de API. | Validación, metadatos y prueba de descarga por vínculo sin depender de alojamiento definitivo. |
+| Reglas específicas de planta y campo | A confirma excepciones de programación. B confirma autorización de liberación, regularización y criterios de evidencia antes de habilitar esas acciones fuera de pruebas. | Aplicar las reglas conservadoras de cada ficha y cubrir los casos positivos con permisos explícitos de prueba. |
+| Recuperación de cuenta | A confirma el canal antes de activar el envío. La pantalla actual sirve de referencia para el estado de acceso. | Inicio y cierre de sesión, vencimiento y acceso por cuenta autorizada de HU13. |
 
-## Cómo integrar cada historia
+## Integración y entrega
 
-1. A y B acuerdan los tipos de entrada y salida que comparten y los datos de ejemplo antes de trabajar en ramas distintas. Para empezar son suficientes el actor autorizado, componente, pedido aceptado, orden y versión de cotización. Ver [modelo y contratos](modelo-y-contratos.md).
-2. Cada historia añade sus reglas y casos de uso en el módulo dueño del dato. Las páginas llaman consultas del servidor y presentan los resultados. Los formularios invocan Server Actions o Route Handlers que delegan validación y autorización al caso de uso. La capa compartida de servidor se incorpora al conectar identidad y persistencia.
-3. En S1 avanzan en paralelo `feat/s1-hu13-acceso` y `feat/s1-hu01-catalogo`. A prepara listados y los prueba con el contrato de B. B modela órdenes y adjuntos con el contrato de acceso de A. Integran primero identidad y catálogo y luego el recorrido completo de órdenes.
-4. En los siguientes sprints abren ramas breves por historia. Cada PR indica HU, rutas, migraciones si corresponde, pruebas y captura del resultado cuando cambie UI. La otra persona revisa el cambio. Una sola PR coordina las migraciones compartidas en cada incremento.
-5. Para cerrar una historia, corren lint, tipos, build y las pruebas pertinentes del [modelo y contratos](modelo-y-contratos.md). Una vista simulada permite validar el recorrido visual. La aceptación exige comprobar el comportamiento con las reglas y datos del servidor.
+- `src/app` organiza páginas y Route Handlers. `src/modules/<modulo>` contiene reglas, validación y proyecciones. `src/server` aloja la conexión, el contexto autorizado y los servicios compartidos que requieran el servidor. Las páginas de servidor llaman al caso de uso que usa el endpoint.
+- A mantiene identidad, autorización y entrega privada de archivos. B brinda el contrato de catálogo y crea el pedido y la orden. A escribe avances, B escribe calidad, consumos y entrega. Comercial de A construye la versión y Comercial de B decide y publica. El portal de A consulta esa publicación y el módulo de B recibe los reportes.
+- Cada cambio de esquema llega con su migración y datos sintéticos reproducibles. A integra la base de identidad. B integra el esquema de catálogo y orden después de esa base. Las fichas que agregan tablas extienden el esquema existente en secuencia.
+- Una entrega queda lista cuando la pantalla y el endpoint usan el servidor, el caso permitido y la restricción de la ficha se pueden repetir, y pasan los tres scripts del repositorio. Si falta una integración de otro módulo, la entrega indica la ficha que la aporta y qué se verificó con datos de prueba.
+- Conservar el esquema de color y los componentes del diseño. Los formularios funcionales muestran envío, confirmación real y error junto al campo. Permitir teclado y etiquetar botones con icono. Verificar los flujos nuevos en una vista móvil y una de escritorio.
 
-## Fuentes y versiones de trabajo
+## Fuentes del alcance
 
-- FGAP040 **Épicas del Proyecto (1)** y FGAP100 **Historias de Usuario (1)**. Se usa la versión de 15 historias con la que el equipo preparó la arquitectura.
-- FGAP080 **Cronograma de Planificación de Lanzamiento (1)** para nombres, orden de sprints e hitos. FGAP120 **Estimación de Tareas del Sprint (1)** para horas y responsables de S1.
-- **Arquitectura base y opciones de frameworks HANEX**, **Plan de continuación con Next.js HANEX**, **Modelo lógico de identidad y contrato de acceso HU13** y **Diseño integral HANEX referencia industrial** del trabajo previo.
-- [Prototipo privado de HANEX en Stitch](https://stitch.withgoogle.com/projects/17330324507289704751).
-- [Organización de rutas y módulos en Next.js](https://nextjs.org/docs/app/getting-started/project-structure), [autenticación en Next.js](https://nextjs.org/docs/app/guides/authentication) y [guía PWA de Next.js](https://nextjs.org/docs/app/guides/progressive-web-apps).
+FGAP040 reúne siete épicas. FGAP100 (1) define las 15 historias que se reproducen como resultados y comprobaciones en los planes A y B. FGAP120 (1) fija responsable, tarea y horas del Sprint 1. FGAP080 (1) aporta el orden de los cuatro sprints de lanzamiento. Las fechas históricas y los perfiles provisionales sirven de referencia al equipo. El desarrollo de las fichas usa el contenido de este repositorio. [Prototipo de Stitch](https://stitch.withgoogle.com/projects/17330324507289704751).

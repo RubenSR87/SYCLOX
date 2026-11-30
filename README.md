@@ -22,21 +22,22 @@ Abre [SYCLOX en local](http://localhost:3000) y selecciona **Vista interna** o *
 | Calidad, materiales y posventa | `/calidad` · `/materiales` · `/posventa` |
 | Solicitudes, cotizaciones publicadas, pedidos y reportes | `/portal` |
 
-## Arquitectura y trabajo en equipo
+## Implementación por entregas
 
 ```text
 src/app/          Rutas y layouts de acceso, operación interna y portal cliente
 src/modules/      Vistas y datos de ejemplo organizados por módulo de negocio
 src/ui/           Navegación, componentes visuales y formularios compartidos
 public/media/     Imágenes ilustrativas de Stitch disponibles en local
-arquitectura/     Plan, reparto, contratos y mapa de vistas
+arquitectura/     Planes maestros, contrato HTTP, reglas y mapa de vistas
 ```
 
-- [Plan de implementación y reparto A/B](arquitectura/plan-implementacion.md)
-- [Plan del Desarrollador A](arquitectura/plan-desarrollador-a.md) y [plan del Desarrollador B](arquitectura/plan-desarrollador-b.md)
-- [Flujo de trabajo XP y orden de integración](arquitectura/flujo-xp.md)
-- [Contrato de API por sprint](arquitectura/api-v1.md)
-- [Modelo conceptual y contratos entre módulos](arquitectura/modelo-y-contratos.md)
+Para implementar un módulo, asigna al agente el ID de una ficha y el plan de su desarrollador. La ficha indica archivos, dependencias, rutas y pruebas. El repositorio contiene el contexto de negocio y las pantallas que necesita.
+
+- [Plan maestro de implementación y primera asignación](arquitectura/plan-implementacion.md)
+- [Plan maestro del Desarrollador A](arquitectura/plan-desarrollador-a.md) y [plan maestro del Desarrollador B](arquitectura/plan-desarrollador-b.md)
+- [Contrato de API por entrega](arquitectura/api-v1.md)
+- [Modelo de dominio, reglas y datos de prueba](arquitectura/modelo-y-contratos.md)
 - [Mapa de vistas y rutas](arquitectura/mapa-vistas.md)
 
 Verifica los cambios de cada rama con `npm run lint`, `npm run typecheck` y `npm run build`. El script de tipos genera los contratos de rutas antes de ejecutar TypeScript.

@@ -1,44 +1,162 @@
-# Plan de implementación del Desarrollador A
+# Plan maestro del Desarrollador A
 
-A lleva el acceso y las consultas del Sprint 1, el cálculo comercial, la ejecución de planta y las solicitudes y consultas del portal. Cada entrega conecta una vista que ya existe en SYCLOX con su caso de uso, el contrato HTTP y una prueba que cubre la regla de negocio. Los tiempos de S1 provienen de FGAP120. El [flujo XP](flujo-xp.md) organiza las tandas posteriores.
+A implementa identidad, consultas de catálogo y órdenes, cálculo comercial, programación, avances, solicitudes y seguimiento del portal. Asignar una ficha completa por ID. El repositorio contiene las pantallas, el [contrato HTTP](api-v1.md) y las [reglas y datos de prueba compartidos](modelo-y-contratos.md). El [plan de implementación](plan-implementacion.md) indica cómo entregar y quién integra cada cruce.
 
-## Sprint 1 Acceso catálogo y listado de órdenes
+## Sprint 1 Acceso catálogo y orden
 
-**Asignación de FGAP120.** HU13 1.2–1.5, HU02 3.1–3.5 y HU04 4.3 y 4.6. Total documentado de **56 horas**.
+FGAP120 asigna **56 horas** a A. Las fichas conservan las tareas 1.2–1.5, 3.1–3.5, 4.3 y 4.6.
 
-| Orden de trabajo | Qué implementar y dónde | Endpoints y comprobación |
-| --- | --- | --- |
-| **1.2–1.3 · Identidad y sesión, 12 h** | Acordar con B la empresa por cuenta y el contrato de actor. Modelar usuarios, empresas y sesión con la biblioteca ratificada. Conectar `access-view.tsx` al proveedor. Usar cuenta habilitada, mensaje genérico y salida de sesión con redirección al acceso. | `GET /api/v1/sesion` y las rutas de inicio y cierre del proveedor. Con Better Auth, `POST /api/auth/sign-in/email` y `POST /api/auth/sign-out`. Probar acceso con cuenta activa y cierre efectivo. |
-| **1.4–1.5 · Autorización y pruebas, 13 h** | Implementar en servidor la resolución de actor, sesión, permisos y pertenencia a empresa. Aplicarla a consultas, escrituras y archivos. Usar la matriz que entrega B. | `GET /api/v1/archivos/{archivoId}`. Probar credenciales incorrectas, cuenta inactiva, sesión vencida y acceso cruzado con dos empresas. Una ficha legible puede contener un plano que el actor no tiene permiso de abrir. |
-| **3.1–3.5 · Consulta de catálogo, 21 h** | Reemplazar la lectura de ejemplo en `catalog-views.tsx`. Resolver búsqueda por parte o descripción, filtros, ficha, revisión vigente e historial existente. Presentar búsqueda vacía y ficha sin historial. Conectar el acceso al plano privado cuando corresponda. | `GET /api/v1/catalogo/componentes`, `GET /api/v1/catalogo/componentes/{componenteId}` y `GET /api/v1/catalogo/componentes/{componenteId}/historial`. Las consultas funcionan con las altas de B y omiten referencias fuera del ámbito. |
-| **4.3 y 4.6 · Listado y prueba integrada, 10 h** | Conectar `production-views.tsx` y `order-collection.tsx` al resumen acordado con B. Añadir estado, fecha, prioridad y paginación. Integrar la ruta de detalle que implementa B. | `GET /api/v1/ordenes`. Con un pedido aceptado, B crea la orden y A comprueba que aparece en el listado autorizado con estado inicial y saldo correctos. Probar filtros que devuelven cero resultados. |
+### A1-01 Cuentas y sesión
 
-**Punto de encuentro con B.** B entrega la matriz mínima y el modelo de componente y orden. A comparte la firma de autorización y el formato de lectura antes de conectar la base de datos. Mientras tanto, ambos usan los mismos datos de prueba y verifican por separado sus casos de uso. El sprint cierra al iniciar sesión, consultar una ficha de B con un plano autorizado, abrir una orden emitida por B y cerrar sesión. [Contratos del Sprint 1](api-v1.md#sprint-1).
+**HU13 · 1.2 y 1.3 · 12 h.** Trabajar en `src/modules/identidad/access-view.tsx`, `src/app/(acceso)/acceso/page.tsx`, la entrada `src/app/page.tsx` y la capa de sesión de `src/server`. La biblioteca y la base se ratifican antes de integrar la configuración. El contexto de actor se puede construir y probar de inmediato. [Identidad y permisos](modelo-y-contratos.md#identidad-y-permisos).
 
-## Sprint 2 Cálculo y borradores HU03
+1. Modelar usuario habilitado, empresa y membresía. Adaptar las sesiones del proveedor al `Actor` compartido. Registrar cómo preparar cuentas sintéticas y las variables necesarias sin valores sensibles.
+2. Conectar el formulario a la biblioteca y la opción de salir al cierre real. Mostrar error genérico de credenciales, progreso de envío y estado de sesión vencida. La sesión activa deriva a `/inicio` o `/portal` según el ámbito. La entrada sin sesión deriva a `/acceso`.
+3. Entregar a B la resolución de contexto y un proveedor de prueba inyectable en las pruebas. Representar expiración, revocación y cuenta deshabilitada a través de la misma interfaz que usará la aplicación.
 
-1. **Definir el cálculo.** En `src/modules/comercial`, extraer el cálculo de `quote-editor.tsx` a una función del servidor que acepte cantidad, moneda, materiales, procesos, tiempos, costos, margen y supuestos. Documentar cómo redondear por unidad y lote. Resolver `POST /api/v1/cotizaciones/calcular`. Probar el ejemplo de US$ 365.50 por unidad, 20% sobre costo y 12 unidades, que da US$ 438.60 por unidad y US$ 5,263.20 por lote. Cubrir costos faltantes y desactualizados.
-2. **Guardar borradores y versiones.** Implementar `GET` y `POST /api/v1/cotizaciones`, `GET /api/v1/cotizaciones/{cotizacionId}` y `GET /api/v1/cotizaciones/{cotizacionId}/versiones/{versionId}`. Usar `POST /api/v1/cotizaciones/{cotizacionId}/versiones` para guardar otra revisión. Conectar el editor y la lista de `commercial-views.tsx`. Guardar el desglose calculado, la fecha y los supuestos de la versión. Aceptar una referencia EMITE ingresada manualmente cuando exista.
-3. **Entregar a revisión.** Conectar **Enviar a revisión** a `POST /api/v1/cotizaciones/{cotizacionId}/versiones/{versionId}/envios-a-revision`. B consume la misma versión y usa el filtro `estado=pendiente_revision`. Preparar un caso de versión apta y uno con advertencia crítica para demostrar que B los distingue.
+**Endpoints.** `GET /api/v1/sesion`. Con Better Auth, `POST /api/auth/sign-in/email` y `POST /api/auth/sign-out`. [Identidad y archivos](api-v1.md#identidad-y-archivos).
 
-**Cruce con B.** A conserva cálculo, borrador y envío a revisión. B registra decisiones y publicación. Fijar juntos `versionId`, fecha propuesta, importe, moneda y advertencias antes de construir la pantalla del aprobador. Para probar el origen por solicitud se puede usar una solicitud de ejemplo hasta que HU14 quede conectada en S4. [Contratos del Sprint 2](api-v1.md#sprint-2).
+**Aceptar cuando.** Una cuenta interna y una cliente llegan a sus zonas, `GET /api/v1/sesion` devuelve sus datos y permisos, y la misma petición tras cerrar la sesión devuelve `401`. Contraseña incorrecta y cuenta deshabilitada muestran el mismo error de acceso. El menú de salida funciona en móvil y escritorio.
 
-## Sprint 3 Programación y avances HU05 y HU06
+### A1-02 Autorización y descarga privada
 
-1. **Programar la orden.** Sobre el modelo de B, implementar `GET` y `PUT /api/v1/ordenes/{ordenId}/programacion`. Conectar la pantalla de programación con secuencia, máquina, operario, fecha o turno, prioridad y ajuste de fecha prevista. Mostrar conflictos de recurso para que Planeamiento revise. Probar cruces de máquina y operario, una orden cerrada y preservación de una operación que ya tiene avances.
-2. **Registrar lo ejecutado.** Implementar `GET /api/v1/planta/asignaciones` y `GET` y `POST /api/v1/operaciones/{operacionId}/avances`. Conectar **Registrar avance** con máquina, piezas, tiempo y confirmación. Validar la asignación y el saldo en la transacción. En un lote de 50 con 31 registradas, un avance de 9 deja 40 registradas. El mismo envío repetido deja el total en 40.
-3. **Consultar y ajustar.** Implementar `POST /api/v1/avances/{avanceId}/ajustes`. Conservar valor anterior, motivo, autor y fecha. Usar `GET /api/v1/operacion/resumen` para reemplazar en `src/modules/inicio/dashboard.tsx` los indicadores de ejemplo que ya tengan datos de origen.
+**HU13 · 1.4 y 1.5 · 13 h. HU02 · 3.4 · 4 h.** Usar el actor de `A1-01` y los permisos de `B1-01`. Trabajar en `src/server`, los layouts `src/app/(interno)/layout.tsx` y `src/app/(cliente)/layout.tsx`, `src/ui/shell.tsx` y el endpoint de archivos. [Identidad y permisos](modelo-y-contratos.md#identidad-y-permisos).
 
-**Cruce con B.** A comparte ID de orden, operación y estado de ejecución. B devuelve resultado de calidad, consumos y bloqueo de entrega. Verificar juntos dos avances simultáneos que intentan superar el saldo y una consulta de trazabilidad con eventos de A y B. [Contratos del Sprint 3](api-v1.md#sprint-3).
+1. Exigir sesión y ámbito del layout. Implementar comprobaciones reutilizables de permiso y ámbito del recurso para páginas, casos de uso y endpoints. Obtener la empresa cliente exclusivamente del actor y conservar la condición de empresa al consultar y escribir.
+2. Implementar descarga privada por `archivoId`. Resolver metadatos y vínculo confirmado, verificar acceso al propietario y permiso de lectura del tipo de archivo, y devolver la descarga con cabeceras privadas. Entregar a B la interfaz para guardar, vincular y leer archivos autorizados.
+3. Conectar el enlace de la ficha a esa descarga. Aplicar el mismo servicio a certificados y evidencias posteriores. Preparar prueba con dos empresas y una cuenta que pueda consultar la ficha pero carezca del permiso del archivo.
 
-## Sprint 4 Solicitudes y seguimiento del portal HU14 y HU15
+**Endpoint.** `GET /api/v1/archivos/{archivoId}`. [Identidad y archivos](api-v1.md#identidad-y-archivos).
 
-1. **Crear y consultar solicitudes.** Implementar `GET` y `POST /api/v1/portal/solicitudes` y `GET /api/v1/portal/solicitudes/{solicitudId}`. Conectar formulario, lista y detalle en `src/modules/portal/portal-views.tsx`. Obtener la empresa de la sesión. Validar cantidad, referencia, contacto y adjuntos. Un archivo inválido mantiene el formulario disponible para corregir y un reintento del mismo envío conserva el identificador.
-2. **Integrar Comercial.** Implementar `GET /api/v1/comercial/solicitudes` y `GET /api/v1/comercial/solicitudes/{solicitudId}`. Conectar la bandeja con la solicitud del portal y permitir que sirva de origen a una cotización. Reutilizar la autorización de archivos.
-3. **Mostrar lo publicado y los pedidos propios.** Implementar lista y detalle en `GET /api/v1/portal/cotizaciones` y `GET /api/v1/portal/cotizaciones/{cotizacionId}`, y en `GET /api/v1/portal/pedidos` y `GET /api/v1/portal/pedidos/{pedidoId}`. Proyectar solo importes, estados y fechas autorizados. Mostrar **Pendiente de confirmación** cuando falte la fecha aprobada.
+**Aceptar cuando.** Sesión vencida obtiene `401` y la página deriva al acceso. La falta del permiso requerido devuelve `403`. Un archivo de otra empresa devuelve `404`. El actor habilitado descarga el contenido y la respuesta privada incluye `Cache-Control: private, no-store`. Un rol sin plano sigue viendo las partes permitidas de la ficha.
 
-**Cruce con B.** Consumir la publicación que produjo HU11 y proporcionar a B las referencias de entregas visibles en el detalle del pedido. B las usa para su formulario de reportes. Cerrar con dos empresas de prueba y comprobar que el cliente ve su solicitud, su propuesta publicada y su pedido. Confirmar que el borrador y el desglose de costos quedan fuera de la vista cliente. [Contratos del Sprint 4](api-v1.md#sprint-4).
+### A1-03 Consulta de catálogo e historial
+
+**HU02 · 3.1–3.3 y 3.5 · 17 h.** Depende del contrato de componente de `B1-02` y de la descarga de `A1-02`. Trabajar en `src/modules/catalogo/catalog-views.tsx`, `src/app/(interno)/catalogo/page.tsx` y `src/app/(interno)/catalogo/[parte]/page.tsx`. [Catálogo y archivos](modelo-y-contratos.md#catálogo-y-archivos).
+
+1. Extraer los datos de ejemplo de la lectura funcional. Crear casos de uso para listar por parte o descripción y filtrar por IDs de material y proceso. Aplicar paginación y orden estable. Mantener los controles y su información al cambiar de página.
+2. Resolver `[parte]` mediante el número de parte autorizado y pasar a la ficha las dimensiones, unidad, material, procesos y revisión actual disponible. Reutilizar `PartView` y las pestañas de documentos e historial.
+3. Consultar vínculos reales a fabricación y cotizaciones cuando existan. Filtrar cada referencia por su ámbito. Mostrar **Sin resultados**, **Sin historial** y **Plano no disponible** cuando correspondan.
+
+**Endpoints.** `GET /api/v1/catalogo/componentes`, `GET /api/v1/catalogo/componentes/{componenteId}` y `GET /api/v1/catalogo/componentes/{componenteId}/historial`. [Catálogo](api-v1.md#catálogo).
+
+**Aceptar cuando.** Buscar `NP-DEMO-01` y filtrar por su material conduce a la ficha de B. Cambiar a un proceso distinto devuelve un listado vacío. El componente sin antecedentes tiene ficha válida e historial vacío. El historial omite vínculos fuera del alcance.
+
+### A1-04 Listado de órdenes y recorrido integrado
+
+**HU04 · 4.3 y 4.6 · 10 h.** Usar el pedido y resumen de orden de `B1-04` y el alta y detalle de `B1-05`. Trabajar en `src/modules/produccion/production-views.tsx`, `order-collection.tsx` del mismo directorio y `src/app/(interno)/produccion/page.tsx`. [Orden y producción](modelo-y-contratos.md#orden-y-producción).
+
+1. Implementar listado servidor con estado, fecha requerida, prioridad y paginación. Mostrar referencia, componente, cliente autorizado, cantidad y saldo. Conservar los filtros en la URL y conectar la fila al detalle real de B.
+2. Preparar el recorrido de aceptación con cuenta habilitada, filtro de catálogo, ficha, descarga y creación de la orden de prueba por B. Leer la orden con los filtros y comprobar acceso cruzado.
+
+**Endpoint.** `GET /api/v1/ordenes`. [Órdenes iniciales](api-v1.md#órdenes-iniciales).
+
+**Aceptar cuando.** La orden nueva de 50 piezas aparece como `pendiente` con saldo 50. Un filtro del intervalo o prioridad que queda fuera devuelve lista vacía. Las referencias inválidas y una cuenta ajena se comprueban también desde los endpoints de B.
+
+## Sprint 2 Cotizaciones asistidas
+
+### A2-01 Cálculo preliminar
+
+**HU03.** Reutilizar la ficha `A1-03` y el editor `src/modules/comercial/quote-editor.tsx` en `/comercial/cotizaciones/[cotizacion]`. El origen por solicitud puede probarse con una solicitud persistente sintética hasta `A4-01`. [Cotización y pedido](modelo-y-contratos.md#cotización-y-pedido).
+
+1. Validar origen autorizado, moneda, cantidad, líneas de material o proceso, tiempos, precios y supuestos. Calcular los costos por unidad con aritmética decimal. Aplicar el porcentaje como recargo sobre costo con el redondeo acordado para el ejemplo.
+2. Devolver desglose y advertencias con código, mensaje y bandera de bloqueo. Marcar costo faltante o vencido. Si Comercial introduce un supuesto de costo, guardar de dónde procede y su justificación.
+3. Conectar los controles de cálculo al servidor y mostrar el resultado junto con los supuestos. Mantener la misma función para recalcular al guardar en `A2-02`.
+
+**Endpoint.** `POST /api/v1/cotizaciones/calcular`. [Cálculo y versiones](api-v1.md#cálculo-y-versiones).
+
+**Aceptar cuando.** Para costo unitario `365.50 USD`, recargo `20` y 12 unidades resultan `438.60` por unidad y `5263.20` de lote. El costo faltante queda visible como advertencia bloqueante con el importe pendiente. Un insumo negativo devuelve `422`.
+
+### A2-02 Borradores y versiones
+
+**HU03.** Usa el cálculo de `A2-01`. Trabajar en `src/modules/comercial/commercial-views.tsx` y `quote-editor.tsx` del mismo directorio y en las páginas `/comercial/cotizaciones`, `/comercial/cotizaciones/nueva` y `/comercial/cotizaciones/[cotizacion]`. [Cotización y pedido](modelo-y-contratos.md#cotización-y-pedido).
+
+1. Crear cotización y versión 1 en una sola escritura como `borrador`. Derivar empresa del origen cuando sea una solicitud y verificar el alcance de la empresa cuando sea un componente. Conservar referencia EMITE opcional, versión, entradas, resultados y fecha propuesta.
+2. Guardar cambios en otra versión a partir de `versionBaseId`. Comparar con la versión actual y asignar el siguiente número en transacción. Conservar las decisiones de B y la publicación anterior. Habilitar listado interno con estado y filtros, y lectura de la versión exacta.
+3. Entregar a `B2-01` la salida de versión con sus costos, supuestos, banderas y fecha. Hacer visible en pantalla cuándo se está viendo una revisión anterior.
+
+**Endpoints.** `GET /api/v1/cotizaciones`, `POST /api/v1/cotizaciones`, `GET /api/v1/cotizaciones/{cotizacionId}`, `GET /api/v1/cotizaciones/{cotizacionId}/versiones/{versionId}` y `POST /api/v1/cotizaciones/{cotizacionId}/versiones`. [Cálculo y versiones](api-v1.md#cálculo-y-versiones).
+
+**Aceptar cuando.** Guardar y recargar preserva entradas y resultado recalculado. Cambiar la fecha crea versión 2 sin sustituir el dato de la 1. Otro envío desde la base anterior obtiene `409 VERSION_DESACTUALIZADA`.
+
+### A2-03 Envío a revisión
+
+**HU03 y entrega a HU11.** Usa `A2-02`. Implementar el comando en el módulo comercial y enlazarlo desde **Enviar a revisión** en `quote-editor.tsx`.
+
+1. Autenticar permiso de envío, comprobar que la versión pertenece a la cotización y es el borrador vigente. Guardar en transacción su paso a `pendiente_revision` con autor y fecha.
+2. Usar el listado de `A2-02` para que B encuentre el registro. La bandeja carga la misma versión y sus advertencias. Conservar el estado al recargar el editor.
+
+**Endpoint.** `POST /api/v1/cotizaciones/{cotizacionId}/versiones/{versionId}/envios-a-revision`. [Cálculo y versiones](api-v1.md#cálculo-y-versiones).
+
+**Aceptar cuando.** B encuentra una versión apta y una con advertencia crítica en su consulta `estado=pendiente_revision`. Reenviar con la misma clave devuelve el mismo resultado. Una versión desplazada obtiene `409`.
+
+## Sprint 3 Programación y avance
+
+### A3-01 Programación manual
+
+**HU05.** Depende del detalle de `B1-05`. Reutilizar `ScheduleView` en `src/modules/produccion/production-views.tsx` y `/produccion/[orden]/programacion`. [Orden y producción](modelo-y-contratos.md#orden-y-producción).
+
+1. Cargar o guardar secuencia, proceso, máquina, operario, turno o intervalo, prioridad y fecha prevista. Derivar el ordenamiento de la secuencia, comprobar referencias y registrar responsable y cambio de fecha.
+2. Comparar `versionEsperada` y preservar las operaciones con historial y la referencia de saldo final tras el primer avance. Detectar solapes de máquina y operario en servidor. Mostrar aviso con el recurso y el turno permitido. El caso de confirmación con motivo exige la autorización de excepción acordada con Planeamiento.
+3. Entregar IDs y objetivos de operación a `A3-02` y mostrar el estado inicial o la programación vigente en la orden de B.
+
+**Endpoints.** `GET /api/v1/ordenes/{ordenId}/programacion` y `PUT /api/v1/ordenes/{ordenId}/programacion`. [Planeamiento y ejecución](api-v1.md#planeamiento-y-ejecución).
+
+**Aceptar cuando.** Guardar una orden pendiente con operaciones válidas la deja programada y conserva el orden al recargar. Un recurso solapado responde `409 CONFLICTO_PROGRAMACION`. Una edición desactualizada y la eliminación de una operación con avances se rechazan conservando el plan anterior.
+
+### A3-02 Asignaciones avances y correcciones
+
+**HU06.** Depende de `A3-01`. Trabajar en `PlantView` y `ProgressView` de `src/modules/produccion/production-views.tsx` y en `/produccion/planta` y `/produccion/[orden]/avances`. [Orden y producción](modelo-y-contratos.md#orden-y-producción).
+
+1. Mostrar asignaciones del operario y el historial permitido por operación. Capturar máquina real, piezas, duración y fecha. Tomar el responsable de la sesión.
+2. Registrar avance y actualizar saldo en una transacción. Verificar asignación, orden vigente, cantidad y clave de idempotencia en la escritura. Derivar el saldo de orden de la última operación para contar cada pieza una vez.
+3. Implementar ajuste autorizado con motivo, versión y valor corregido. Conservar el original y recalcular el estado efectivo. Compartir la lectura de saldo y eventos con Calidad y liberación de entrega en `B3-02`.
+
+**Endpoints.** `GET /api/v1/planta/asignaciones`, `GET /api/v1/operaciones/{operacionId}/avances`, `POST /api/v1/operaciones/{operacionId}/avances` y `POST /api/v1/avances/{avanceId}/ajustes`. [Planeamiento y ejecución](api-v1.md#planeamiento-y-ejecución).
+
+**Aceptar cuando.** Con 31 de 50 en la última operación, registrar 9 deja 40 y saldo 10. Reintentar conserva 40. Dos envíos simultáneos de 7 sobre saldo 10 producen una sola escritura válida. Un operario ajeno no puede registrar y un ajuste conserva el valor anterior.
+
+### A3-03 Tablero con datos operativos
+
+**HU06.** Depende de `A1-04`, `A3-01` y `A3-02`. Trabajar en `src/modules/inicio/dashboard.tsx` y `/inicio`.
+
+1. Obtener contadores de órdenes y etapas, lista priorizada y eventos autorizados desde producción. Usar filtros de fecha o turno en el servidor. Mostrar estado vacío cuando un indicador todavía carezca de datos.
+2. Conservar las tarjetas de Stitch, los enlaces a órdenes y la lectura móvil. Derivar progreso y cantidad de los mismos registros que alimentan detalle y listado.
+
+**Endpoint.** `GET /api/v1/operacion/resumen`. [Planeamiento y ejecución](api-v1.md#planeamiento-y-ejecución).
+
+**Aceptar cuando.** El avance de la ficha anterior actualiza el tablero y el detalle tras recargar. Cambiar el turno ajusta las métricas y un usuario fuera del ámbito no ve esas órdenes.
+
+## Sprint 4 Solicitudes y seguimiento cliente
+
+### A4-01 Solicitudes y bandeja comercial
+
+**HU14.** Usa sesión y archivos de `A1-02`, y conecta el origen real de `A2-02`. Trabajar en `src/modules/portal/portal-views.tsx`, la zona `/portal/solicitudes`, `src/modules/comercial/commercial-views.tsx` y `/comercial/solicitudes`. [Portal y posventa](modelo-y-contratos.md#portal-y-posventa).
+
+1. Crear solicitud con descripción, cantidad, datos de contacto o referencia y anexos opcionales. Resolver empresa desde la sesión. Validar el multipart antes de confirmar y devolver ID, fecha y estado `recibida` a la pantalla. Conservar datos del formulario cuando un archivo falle.
+2. Conectar listados y detalles de cliente y Comercial al mismo registro. Aplicar ámbito de empresa y permiso de la acción. Desde el detalle interno, pasar el ID al cotizador para conservar el origen.
+3. Autorizar cada descarga por el vínculo de solicitud. Mostrar el estado actualizado proyectado desde el registro y su cotización asociada.
+
+**Endpoints.** `GET /api/v1/portal/solicitudes`, `POST /api/v1/portal/solicitudes`, `GET /api/v1/portal/solicitudes/{solicitudId}`, `GET /api/v1/comercial/solicitudes` y `GET /api/v1/comercial/solicitudes/{solicitudId}`. [Solicitudes y seguimiento](api-v1.md#solicitudes-y-seguimiento).
+
+**Aceptar cuando.** Un envío de A aparece en su portal y en Comercial con el mismo ID. Un reintento con la misma clave conserva un único registro. Un archivo no admitido devuelve `415` y el formulario permite corregir. La empresa B recibe `404` al abrir la solicitud de A.
+
+### A4-02 Cotizaciones publicadas y pedidos propios
+
+**HU15.** Depende de publicación `B2-02`, pedido `B2-03` y entrega `B3-02`. Trabajar en `src/modules/portal/portal-views.tsx` y páginas `/portal`, `/portal/[seccion]` y `/portal/[seccion]/[registro]`. [Portal y posventa](modelo-y-contratos.md#portal-y-posventa).
+
+1. Consultar por empresa activa y proyectar de la publicación vigente código, versión, importe, moneda y fecha aprobada. Dar al portal un objeto propio de lectura.
+2. En pedidos, mostrar el estado general y la fecha aprobada. Cuando falte, mostrar **Pendiente de confirmación**. Entregar a `B4-02` la referencia de entrega propia para abrir el formulario de encuesta o incidencia.
+3. Usar las consultas de servidor para resumir las solicitudes, cotizaciones y pedidos en el inicio. Aplicar paginación, estado vacío y manejo de recurso no disponible.
+
+**Endpoints.** `GET /api/v1/portal/cotizaciones`, `GET /api/v1/portal/cotizaciones/{cotizacionId}`, `GET /api/v1/portal/pedidos` y `GET /api/v1/portal/pedidos/{pedidoId}`. [Solicitudes y seguimiento](api-v1.md#solicitudes-y-seguimiento).
+
+**Aceptar cuando.** Al crear versión 2 en borrador la empresa sigue viendo únicamente la versión 1 publicada. Una cotización sin publicación da `404`. La respuesta y el HTML del portal exponen solo campos públicos. La fecha interna de fabricación no sustituye la fecha aprobada y un pedido de otra empresa da `404`.
 
 ## Sprint 5 Integración y entrega
 
-A lidera el recorrido acceso → solicitud → cotización publicada → pedido, con B como revisor. Probar sesión vencida durante una operación, navegación móvil y acceso a listas, detalles y archivos con dos empresas distintas. Validar el manifiesto y la instalación en un navegador compatible con el entorno disponible. Confirmar que el portal conserva el precio y la fecha de la versión publicada cuando existe un borrador posterior. Corregir defectos de los módulos de A y registrar el resultado y los pendientes en la revisión conjunta de las 15 historias.
+### A5-01 Acceso portal y PWA
+
+Ejecutar contra datos persistentes de las dos empresas. Repetir inicio, expiración y salida, y verificar aislamiento en listas, detalle, mutaciones y archivos. Completar el recorrido solicitud → cotización → decisión → publicación → pedido y probar que una versión posterior pendiente mantiene el importe anterior. Validar instalación de la PWA en navegador compatible, comprobar el acceso en línea y verificar en móvil y escritorio que las páginas y descargas privadas quedan fuera de caché compartida. Usar las rutas existentes del [contrato](api-v1.md#sprint-5) y conservar comandos y resultados de las pruebas junto a los defectos corregidos. B verifica el tramo de fabricación y campo en `B5-01`.
+
+**Aceptar cuando.** Los dos usuarios pueden completar su recorrido desde el acceso y cada consulta cruzada deja fuera los datos de la otra empresa. La cotización mostrada corresponde a la publicación vigente y la fecha del pedido a su aprobación.

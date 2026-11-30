@@ -1,0 +1,18 @@
+import '@fontsource-variable/inter';
+import '@fontsource-variable/jetbrains-mono';
+import './globals.css';
+import type { Metadata, Viewport } from 'next';
+import type { ReactNode } from 'react';
+
+export const metadata: Metadata = {
+  title: { default: 'HANEX · SYCLOX', template: '%s · HANEX' },
+  description: 'Base de la plataforma modular de gestión industrial de HANEX.',
+  robots: { index: false, follow: false },
+  icons: { icon: '/icon-192.png', apple: '/icon-192.png' },
+};
+
+export const viewport: Viewport = { themeColor: '#111111', colorScheme: 'light' };
+
+export default function RootLayout({ children }: { children: ReactNode }) {
+  return <html lang="es-PE"><body>{children}</body></html>;
+}

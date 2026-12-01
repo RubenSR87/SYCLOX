@@ -1,0 +1,24 @@
+
+:root {
+  /* Marca HANEX */
+  --hanex-mustard: #FFD36A;
+  --hanex-gold: #F2BF4F;
+  --hanex-sand: #DFC08F;
+
+  /* Superficies */
+  --hanex-background: #F4EEE5;
+  --hanex-surface: #FFFCF7;
+  --hanex-border: #DED5C8;
+
+  /* Tipografía */
+  --hanex-carbon: #191A17;
+  --hanex-muted: #645D52;
+
+  /* Información técnica */
+  --hanex-blue: #496E83;
+  --hanex-blue-soft: #E8EFF2;
+
+  /* Formas */
+  --hanex-radius-card: 16px;
+  --hanex-radius-control: 10px;
+}

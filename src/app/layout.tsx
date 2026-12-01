@@ -1,6 +1,7 @@
 import '@fontsource-variable/inter';
 import '@fontsource-variable/jetbrains-mono';
 import './globals.css';
+import "../styles/hanex-tokens.css";
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 

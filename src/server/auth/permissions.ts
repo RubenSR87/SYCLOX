@@ -81,9 +81,17 @@ const PERFIL_PERMISOS: Record<PerfilCodigo, readonly PermisoCodigo[]> = {
 };
 
 export function resolveEffectivePermissions(usuario: UsuarioRecord): PermisoCodigo[] {
-  const base = new Set<PermisoCodigo>(PERFIL_PERMISOS[usuario.perfil] ?? []);
+  const portal = usuario.ambito === 'cliente';
+  const base = new Set<PermisoCodigo>();
+  for (const perfil of [usuario.perfil, ...(usuario.perfilesAdicionales ?? [])]) {
+    if ((perfil === 'cliente_portal') === portal) {
+      for (const permiso of getPermissionsMapForProfile(perfil)) {
+        base.add(permiso);
+      }
+    }
+  }
   for (const extra of usuario.permisosExtra) {
-    base.add(extra);
+    if (extra.startsWith('portal.') === portal) base.add(extra);
   }
   for (const denied of usuario.permisosDenegados) {
     base.delete(denied);

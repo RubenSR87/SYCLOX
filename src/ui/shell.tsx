@@ -22,6 +22,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
+import { canOpenInternalPage } from '@/modules/identidad/workspace-access';
 import type { SesionPublica } from '@/server/auth/actor';
 import { Brand } from './brand';
 
@@ -79,11 +80,15 @@ export function WorkspaceShell({
   const [signingOut, setSigningOut] = useState(false);
 
   const portal = mode === 'portal';
-  const links = portal ? portalLinks : internalLinks;
+  const permisos = session?.permisos ?? [];
+  const links = portal ? portalLinks : internalLinks.filter(({ href }) => canOpenInternalPage(href, permisos));
   const home = portal ? '/portal' : '/modulos';
   const label = portal ? 'Portal cliente' : 'Centro de operaciones';
   const current = links.find((link) => isCurrent(pathname, link.href));
-  const fastLinks = portal ? portalLinks : [modulesLink, homeLink, plantLink, qualityLink, materialsLink];
+  const fastLinks = portal
+    ? portalLinks
+    : [modulesLink, homeLink, plantLink, qualityLink, materialsLink]
+      .filter(({ href }) => canOpenInternalPage(href, permisos));
   const menuOpen = openAt === pathname;
 
   const actorName = session?.usuario.nombre ?? (portal ? 'Cliente autorizado' : 'Personal interno');

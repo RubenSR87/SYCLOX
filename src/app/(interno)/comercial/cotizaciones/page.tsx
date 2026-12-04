@@ -1,6 +1,6 @@
 import { QuoteList } from '@/modules/comercial/commercial-views';
 import { listarCotizaciones } from '@/modules/comercial/quote-service';
-import { requireActorWithAmbito } from '@/server/auth/guards';
+import { requireInternalPageAccess } from '@/server/auth/guards';
 import { parsePagination } from '@/server/http/response';
 import { queryValue } from '@/ui/query';
 
@@ -11,7 +11,7 @@ export default async function QuotesPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const actor = await requireActorWithAmbito('interno');
+  const actor = await requireInternalPageAccess('/comercial/cotizaciones');
   const { estado, pagina } = await searchParams;
   const estadoFilter = queryValue(estado);
   const pageNum = queryValue(pagina);

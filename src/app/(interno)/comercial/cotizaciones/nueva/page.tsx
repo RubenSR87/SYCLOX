@@ -1,7 +1,7 @@
 import { QuoteDraftForm } from '@/modules/comercial/commercial-views';
 import { listarComponentes } from '@/modules/catalogo/catalog-service';
 import { listarSolicitudesComercial } from '@/modules/portal/requests-service';
-import { canAccessEmpresa, requireActorWithAmbito, requirePermission } from '@/server/auth/guards';
+import { canAccessEmpresa, requireInternalPageAccess } from '@/server/auth/guards';
 import { readState } from '@/server/db/storage';
 import { queryValue } from '@/ui/query';
 
@@ -12,8 +12,7 @@ export default async function NewQuotePage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const actor = await requireActorWithAmbito('interno');
-  requirePermission(actor, 'cotizaciones.editar');
+  const actor = await requireInternalPageAccess('/comercial/cotizaciones/nueva');
   const { parte, solicitud } = await searchParams;
 
   const db = await readState();

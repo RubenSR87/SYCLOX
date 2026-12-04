@@ -2,15 +2,12 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { randomBytes, randomUUID } from 'node:crypto';
 
 const TEST_PORT = 3199;
 const BASE_URL = `http://127.0.0.1:${TEST_PORT}`;
-const DATA_DIR = path.resolve(process.cwd(), '.data-test');
-
-if (fs.existsSync(DATA_DIR)) {
-  fs.rmSync(DATA_DIR, { recursive: true, force: true });
-}
+const DATA_DIR = fs.mkdtempSync(path.join(tmpdir(), 'syclox-developer-a-'));
 
 class CookieClient {
   constructor() {
@@ -83,7 +80,8 @@ async function runTests() {
     env: {
       ...process.env,
       SYCLOX_DATA_DIR: DATA_DIR,
-      SYCLOX_SESSION_SECRET: 'test-secret-verify-developer-a',
+      SYCLOX_SESSION_SECRET: randomBytes(32).toString('base64url'),
+      SYCLOX_PUBLIC_ORIGIN: BASE_URL,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -98,7 +96,7 @@ async function runTests() {
 
   try {
     await waitForServer();
-    console.log('✓ Servidor Next.js iniciado en modo producción sobre .data-test');
+    console.log('✓ Servidor Next.js iniciado en modo producción con datos temporales');
 
     // =========================================================================
     // A1-01: Cuentas y sesión
@@ -138,7 +136,7 @@ async function runTests() {
 
     const rootAdmin = await admin.fetch('/');
     assert.equal(rootAdmin.status, 307);
-    assert.equal(rootAdmin.headers.get('location'), '/inicio');
+    assert.equal(rootAdmin.headers.get('location'), '/modulos');
 
     const adminSes = await admin.json('/api/v1/sesion');
     assert.equal(adminSes.response.status, 200);
@@ -193,7 +191,7 @@ async function runTests() {
 
     const adminToPortal = await admin.fetch('/portal');
     assert.equal(adminToPortal.status, 307);
-    assert.equal(adminToPortal.headers.get('location'), '/inicio');
+    assert.equal(adminToPortal.headers.get('location'), '/modulos');
 
     // Descarga de plano con permiso -> 200 PDF + Cache-Control: private, no-store
     const planoOk = await admin.fetch('/api/v1/archivos/arq-plano-np-demo-01');

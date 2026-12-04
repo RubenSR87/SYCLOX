@@ -6,9 +6,11 @@ const privateNoStoreHeaders = [
 
 const config: NextConfig = {
   devIndicators: false,
+  experimental: { authInterrupts: true },
   async headers() {
     return [
       { source: '/inicio/:path*', headers: privateNoStoreHeaders },
+      { source: '/modulos/:path*', headers: privateNoStoreHeaders },
       { source: '/catalogo/:path*', headers: privateNoStoreHeaders },
       { source: '/comercial/:path*', headers: privateNoStoreHeaders },
       { source: '/produccion/:path*', headers: privateNoStoreHeaders },

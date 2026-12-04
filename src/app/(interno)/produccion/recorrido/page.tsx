@@ -1,10 +1,12 @@
+import { requireInternalPageAccess } from '@/server/auth/guards';
 import type { Metadata } from 'next';
 import { consultarRecorridoSintetico } from '@/modules/produccion/recorrido-sintetico';
 import { ButtonLink, PageHeading, Panel, Status } from '@/ui/primitives';
 
 export const metadata: Metadata = { title: 'Recorrido de producción' };
 
-export default function RecorridoPage() {
+export default async function RecorridoPage() {
+  await requireInternalPageAccess('/produccion/recorrido');
   const recorrido = consultarRecorridoSintetico();
 
   return (

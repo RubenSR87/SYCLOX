@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { AccessView } from '@/modules/identidad/access-view';
+import { workspaceEntry } from '@/modules/identidad/workspace-access';
 import { resolveCurrentSession } from '@/server/auth/session-service';
 
 export const metadata: Metadata = { title: 'Acceso' };
@@ -13,7 +14,7 @@ export default async function LoginPage({
 }) {
   const resolution = await resolveCurrentSession();
   if (resolution.ok) {
-    redirect(resolution.actor.ambito === 'cliente' ? '/portal' : '/inicio');
+    redirect(workspaceEntry(resolution.actor.ambito));
   }
 
   const { estado } = await searchParams;

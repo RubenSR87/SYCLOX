@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { readState, withTransaction } from '../db/storage';
-import { verifyPassword } from '../db/seed';
+import { hashPassword, verifyPassword } from '../db/seed';
 import type { SycloxDatabase, UsuarioRecord } from '../db/types';
 import { DomainError } from '../http/problem';
 import {
@@ -15,9 +15,15 @@ import { resolveEffectivePermissions } from './permissions';
 
 export const SESSION_COOKIE_NAME = 'syclox_session';
 const SESSION_TTL_MS = 1000 * 60 * 60 * 12; // 12 horas
+const DEVELOPMENT_SECRET = 'syclox-dev-local-session-secret-change-in-prod';
+const dummyPasswordHash = hashPassword(randomBytes(32).toString('base64url'));
 
 function getSessionSecret(): string {
-  return process.env.SYCLOX_SESSION_SECRET?.trim() || 'syclox-dev-local-session-secret-change-in-prod';
+  const secret = process.env.SYCLOX_SESSION_SECRET?.trim() ?? '';
+  if (process.env.NODE_ENV === 'production' && (secret.length < 32 || secret === DEVELOPMENT_SECRET)) {
+    throw new Error('Configura SYCLOX_SESSION_SECRET con un valor aleatorio de al menos 32 caracteres.');
+  }
+  return secret || DEVELOPMENT_SECRET;
 }
 
 function hashToken(token: string): string {
@@ -110,7 +116,8 @@ export async function resolveSessionFromCookieValue(
   if (sesion.revocadaEn) {
     return { ok: false, reason: 'revocada' };
   }
-  if (new Date(sesion.expiraEn).getTime() <= Date.now()) {
+  const expiresAt = Date.parse(sesion.expiraEn);
+  if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
     return { ok: false, reason: 'vencida' };
   }
 
@@ -146,30 +153,16 @@ export async function signInWithEmail(options: {
   expiresAt: Date;
   session: SesionPublica;
 }> {
+  getSessionSecret();
   const normalizedEmail = options.email.trim().toLowerCase();
   const password = options.password;
 
-  if (!normalizedEmail || !password) {
-    throw new DomainError({
-      status: 401,
-      code: 'CREDENCIALES_INVALIDAS',
-      title: 'Acceso no autorizado',
-      detail: 'Correo electrónico o contraseña incorrectos, o cuenta no habilitada.',
-    });
-  }
-
   return withTransaction((db) => {
     const usuario = db.usuarios.find((u) => u.email.toLowerCase() === normalizedEmail);
-    if (!usuario || !usuario.habilitado || !verifyPassword(password, usuario.passwordHash)) {
-      throw new DomainError({
-        status: 401,
-        code: 'CREDENCIALES_INVALIDAS',
-        title: 'Acceso no autorizado',
-        detail: 'Correo electrónico o contraseña incorrectos, o cuenta no habilitada.',
-      });
-    }
-
-    const actor = buildActorFromUser(db, usuario, null);
+    const passwordMatches = verifyPassword(password, usuario?.passwordHash ?? dummyPasswordHash);
+    const actor = normalizedEmail && password && passwordMatches && usuario
+      ? buildActorFromUser(db, usuario, null)
+      : null;
     if (!actor) {
       throw new DomainError({
         status: 401,
@@ -186,7 +179,7 @@ export async function signInWithEmail(options: {
     db.sesiones.push({
       id: `ses-${randomUUID()}`,
       tokenHash: hashToken(rawToken),
-      usuarioId: usuario.id,
+      usuarioId: actor.usuarioId,
       empresaActivaId: actor.empresaId,
       creadaEn: createdAt.toISOString(),
       expiraEn: expiresAt.toISOString(),

@@ -115,23 +115,15 @@ export async function readJsonBody<T = Record<string, unknown>>(request: Request
 
 export function verifySameOrigin(request: Request): void {
   const origin = request.headers.get('origin');
-  if (!origin) return;
+  const fetchSite = request.headers.get('sec-fetch-site');
+  if (origin === null && (fetchSite === null || fetchSite === 'same-origin')) return;
 
-  const host = request.headers.get('x-forwarded-host') ?? request.headers.get('host');
-  if (!host) return;
+  const url = new URL(request.url);
+  const host = request.headers.get('host') ?? url.host;
+  const configuredOrigin = process.env.SYCLOX_PUBLIC_ORIGIN?.trim();
+  const expectedOrigin = configuredOrigin || new URL(`${url.protocol}//${host}`).origin;
 
-  let originHost = '';
-  try {
-    originHost = new URL(origin).host;
-  } catch {
-    throw new DomainError({
-      status: 403,
-      code: 'ACCESO_DENEGADO',
-      detail: 'Origen de petición inválido.',
-    });
-  }
-
-  if (originHost !== host) {
+  if (origin !== expectedOrigin || fetchSite === 'cross-site') {
     throw new DomainError({
       status: 403,
       code: 'ACCESO_DENEGADO',

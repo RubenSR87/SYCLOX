@@ -4,7 +4,7 @@ import {
   obtenerCotizacion,
   obtenerVersionCotizacion,
 } from '@/modules/comercial/quote-service';
-import { requireActorWithAmbito } from '@/server/auth/guards';
+import { requireInternalPageAccess } from '@/server/auth/guards';
 import { readState } from '@/server/db/storage';
 import { DomainError } from '@/server/http/problem';
 import { queryValue } from '@/ui/query';
@@ -18,7 +18,7 @@ export default async function QuotePage({
   params: Promise<{ cotizacion: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const actor = await requireActorWithAmbito('interno');
+  const actor = await requireInternalPageAccess('/comercial/cotizaciones');
   const [{ cotizacion: cotId }, { version: versionQuery }] = await Promise.all([
     params,
     searchParams,

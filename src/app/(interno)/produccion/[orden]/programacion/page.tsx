@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { hasPermission, requireActorWithAmbito } from '@/server/auth/guards';
+import { hasPermission, requireInternalPageAccess } from '@/server/auth/guards';
 import { DomainError } from '@/server/http/problem';
 import { ScheduleView } from '@/modules/produccion/production-views';
 import { obtenerProgramacion } from '@/modules/produccion/schedule-service';
@@ -11,7 +11,7 @@ export default async function SchedulePage({
 }: {
   params: Promise<{ orden: string }>;
 }) {
-  const actor = await requireActorWithAmbito('interno');
+  const actor = await requireInternalPageAccess('/produccion/[orden]/programacion');
   const { orden } = await params;
 
   let programacion: Awaited<ReturnType<typeof obtenerProgramacion>>;

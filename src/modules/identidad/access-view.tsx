@@ -7,6 +7,7 @@ import { ArrowLeft, ArrowRight, Eye, EyeOff, Factory, KeyRound, ShieldCheck, Tru
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Brand } from '@/ui/brand';
+import { workspaceEntry } from './workspace-access';
 
 const DEV_ACCOUNTS = [
   {
@@ -75,7 +76,7 @@ export function AccessView({
         return;
       }
 
-      const targetRoute = payload?.session?.ambito === 'cliente' ? '/portal' : '/inicio';
+      const targetRoute = workspaceEntry(payload?.session?.ambito ?? 'interno');
       router.push(targetRoute);
       router.refresh();
     } catch {

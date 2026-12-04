@@ -1,6 +1,7 @@
+import { requireInternalPageAccess } from '@/server/auth/guards';
 import type { Metadata } from 'next';
 import { CatalogView } from '@/modules/catalogo/catalog-views';
-import { listarComponentes, requireInternalCatalogActor } from '@/modules/catalogo/catalog-service';
+import { listarComponentes } from '@/modules/catalogo/catalog-service';
 import { parsePagination } from '@/server/http/response';
 import { queryValue } from '@/ui/query';
 
@@ -12,7 +13,7 @@ export default async function CatalogPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const actor = await requireInternalCatalogActor();
+  const actor = await requireInternalPageAccess('/catalogo');
   const { q, materialId, material, procesoId, proceso, pagina } = await searchParams;
 
   const query = queryValue(q);

@@ -1,4 +1,5 @@
-import { redirect } from 'next/navigation';
+import { forbidden, redirect } from 'next/navigation';
+import { canOpenInternalPage, workspaceEntry, type InternalPage } from '@/modules/identidad/workspace-access';
 import type { Ambito, PermisoCodigo } from '../db/types';
 import { DomainError } from '../http/problem';
 import type { Actor } from './actor';
@@ -101,7 +102,13 @@ export async function requirePageActor(expectedAmbito: Ambito): Promise<Actor> {
     redirect(`/acceso${query}`);
   }
   if (resolution.actor.ambito !== expectedAmbito) {
-    redirect(resolution.actor.ambito === 'cliente' ? '/portal' : '/inicio');
+    redirect(workspaceEntry(resolution.actor.ambito));
   }
   return resolution.actor;
+}
+
+export async function requireInternalPageAccess(route: InternalPage): Promise<Actor> {
+  const actor = await requirePageActor('interno');
+  if (!canOpenInternalPage(route, actor.permisos)) forbidden();
+  return actor;
 }

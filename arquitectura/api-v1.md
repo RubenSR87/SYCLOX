@@ -28,16 +28,16 @@ Las operaciones de este documento son especificaciones de implementación. B es 
 
 ### Identidad y archivos
 
-HU16 para acceso interno. HU13 y HU02 conservan sus alcances posteriores o condicionales. Las rutas del proveedor de sesión son candidatas hasta el resultado de B1-01. `Sesion` contiene `usuario: { id, nombre }`, `ambito`, `empresa: { id, nombre } | null` y `permisos: string[]`. `Archivo` es el metadato autorizado `{ id, nombre, tipoMime, bytes }`. El endpoint de descarga verifica el vínculo y el permiso de lectura de su recurso. Para plano usar `catalogo.planos.leer` y para certificado `calidad.certificados.leer`. En una solicitud o reporte usar el permiso de lectura y su ámbito correspondiente.
+HU16 para acceso interno. HU13 y HU02 conservan sus alcances posteriores o condicionales. `Sesion` contiene `usuario: { id, nombre }`, `ambito`, `empresa: { id, nombre } | null` y `permisos: string[]`. `Archivo` es el metadato autorizado `{ id, nombre, tipoMime, bytes }`. El endpoint de descarga verifica el vínculo y el permiso de lectura de su recurso. Para plano usar `catalogo.planos.leer` y para certificado `calidad.certificados.leer`. En una solicitud o reporte usar el permiso de lectura y su ámbito correspondiente.
 
 | Operación | Ficha | Permiso | Entrada y resultado | Regla decisiva |
 | --- | --- | --- | --- | --- |
-| `POST /api/auth/sign-in/email` | B1-01 | Cuenta habilitada | `email` y `password` → sesión por cookie y respuesta del proveedor. | Error genérico con credencial inválida o cuenta inactiva. |
-| `POST /api/auth/sign-out` | B1-01 | Sesión activa | Cookie → cierre y retirada de la cookie por el proveedor. | La sesión anterior deja de autorizar peticiones. |
+| `POST /api/auth/sign-in/email` | B1-01 | Cuenta habilitada | `email` y `password` → cookie y `200 { user, session: Sesion }`. | Error genérico con credencial inválida o cuenta inactiva. |
+| `POST /api/auth/sign-out` | B1-01 | Cookie si existe | Cookie → revocación y retirada de la cookie, `200 { ok: true }`. | La sesión anterior deja de autorizar peticiones. |
 | `GET /sesion` | B1-01 | Sesión activa | Cookie → `200 Sesion`. | `401` tras cierre o vencimiento. Incluye solo los campos de `Sesion` y usa `private, no-store`. Sesión revocada o cuenta inactiva devuelve 401. |
 | `GET /archivos/{archivoId}` | B3-01 para evidencia de HU07 | Lectura del vínculo | ID → `200` binario con `Content-Type`, `Content-Disposition` de descarga y cabeceras privadas. | `404` para archivo ajeno. `403` si el recurso es del ámbito pero el actor carece del permiso de archivo. |
 
-Las dos rutas de proveedor aplican si se ratifica Better Auth. Su handler va en `src/app/api/auth/[...all]/route.ts`. Registrar las rutas equivalentes si se adopta otra biblioteca. La recuperación de acceso tiene UI de referencia y se integra cuando se confirme el canal. [Better Auth y Next.js](https://better-auth.com/docs/integrations/next), [correo y contraseña en Better Auth](https://better-auth.com/docs/authentication/email-password).
+El servicio de identidad actual implementa las rutas de autenticación en `src/app/api/auth/[...all]/route.ts`. La recuperación registra la solicitud localmente y el canal de entrega espera confirmación. Consultar el [contrato TypeScript y la configuración de B1-01](b1-01-identidad.md).
 
 ### Catálogo
 

@@ -39,6 +39,7 @@ const modulos: readonly Modulo[] = [
   { nombre: 'Posventa', descripcion: 'Reportes y evaluaciones', icono: Wrench, ruta: '/posventa' },
   { nombre: 'Administración', descripcion: 'Vistas de cuentas y perfiles', icono: ClipboardList, ruta: '/administracion' },
   { nombre: 'Recorrido de producción', descripcion: 'De la referencia aceptada a la recepción interna', icono: FlaskConical, ruta: '/produccion/recorrido' },
+  { nombre: 'Recepción interna', descripcion: 'Recepciones por lote', icono: ClipboardList, ruta: '/produccion/recepciones' },
 ];
 
 export default async function ModulosPage() {

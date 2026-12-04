@@ -16,8 +16,8 @@ export async function ReceptionView({ order, actor }: { order: OrdenListadoItem;
         eyebrow={order.numeroOrden}
         description={`${order.componenteNombre} · ${order.empresaNombre}`}
       >
-        <ButtonLink href={'/produccion/' + order.numeroOrden} icon={ArrowLeft}>
-          Volver a la orden
+        <ButtonLink href="/produccion/recepciones" icon={ArrowLeft}>
+          Recepciones
         </ButtonLink>
         <ButtonLink href={'/calidad/' + order.numeroOrden}>Ver calidad</ButtonLink>
       </PageHeading>

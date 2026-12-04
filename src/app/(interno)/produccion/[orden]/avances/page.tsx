@@ -31,6 +31,7 @@ export default async function ProgressPage({
       avances={data.avances}
       maquinas={data.maquinas}
       canAdjust={hasPermission(actor, 'produccion.avances.ajustar')}
+      canReadOrder={hasPermission(actor, 'ordenes.leer')}
     />
   );
 }

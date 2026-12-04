@@ -16,7 +16,7 @@ export default async function QualityOrderPage({
 
   let order: Awaited<ReturnType<typeof obtenerOrdenAutorizada>>;
   try {
-    order = await obtenerOrdenAutorizada(actor, orden);
+    order = await obtenerOrdenAutorizada(actor, orden, 'calidad.inspecciones.leer');
   } catch (error) {
     if (error instanceof DomainError && error.status === 404) {
       notFound();

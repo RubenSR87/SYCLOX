@@ -26,3 +26,6 @@ Conservar HU01–HU15 según la documentación versionada. «MVP» identifica pr
 | HU20 · validar, posterior | Como Administración, quiero consultar marcaciones de una fuente autorizada, para revisar asistencia. | Confirmar exportación, permisos, correcciones, duplicados y política de conservación antes de contratar una interfaz. La asistencia mantiene sus propios registros y reglas. | Administración · ruta y API pendientes de especificación |
 
 El caso observado confirma trabajos impresos, varias operaciones, verificación y recepción interna. Las transiciones digitales, facultades, granularidad por lote y contratos son propuestas. Las necesidades comerciales y del portal se conservan condicionadas por la frontera de sistemas y la validación con el negocio.
+## Seguimiento de autorización del MVP
+
+HU16 distingue acceso general, acceso sectorial y consulta por asignación para HU04–HU08, HU17 y HU19 en JSON. La política DEMO y sus pendientes están en la [matriz de roles](roles-y-permisos.md) y el [handoff](handoff-desarrollador-a.md).

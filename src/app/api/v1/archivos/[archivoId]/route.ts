@@ -5,13 +5,14 @@ import { toProblemResponse } from '@/server/http/problem';
 import { privateHeaders } from '@/server/http/response';
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ archivoId: string }> },
 ) {
   try {
     const actor = await requireActor();
     const { archivoId } = await context.params;
-    const { archivo, content } = await readAuthorizedFile(actor, archivoId);
+    const operacionId = new URL(request.url).searchParams.get('operacionId') ?? undefined;
+    const { archivo, content } = await readAuthorizedFile(actor, archivoId, operacionId);
 
     const headers = privateHeaders({
       'Content-Type': archivo.tipoMime,

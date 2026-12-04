@@ -7,6 +7,8 @@ export type PermisoCodigo =
   | 'catalogo.planos.leer'
   | 'catalogo.planos.editar'
   | 'ordenes.leer'
+  | 'ordenes.asignadas.leer'
+  | 'catalogo.planos.asignados.leer'
   | 'ordenes.crear'
   | 'ordenes.editar'
   | 'ordenes.entregar'
@@ -54,6 +56,13 @@ export type PermisoCodigo =
 
 export type PerfilCodigo =
   | 'admin_interno'
+  | 'direccion'
+  | 'planeamiento_pcp'
+  | 'preparacion_tecnica'
+  | 'calidad'
+  | 'materiales_logistica'
+  | 'comercial'
+  | 'administracion'
   | 'consulta_tecnica_sin_planos'
   | 'operario_planta'
   | 'revisor_comercial'
@@ -76,7 +85,8 @@ export interface UsuarioRecord {
   perfilesAdicionales?: PerfilCodigo[];
   permisosExtra: PermisoCodigo[];
   permisosDenegados: PermisoCodigo[];
-  empresasPermitidas: string[] | null; // null = todas las empresas para interno
+  empresasPermitidas: string[] | null; // null sin alcance global explícito no concede empresas
+  alcanceGlobal?: boolean;
   habilitado: boolean;
   creadoEn: string;
 }

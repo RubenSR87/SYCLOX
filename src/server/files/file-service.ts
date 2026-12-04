@@ -298,9 +298,22 @@ function isLinkInActorScope(actor: Actor, link: VinculoArchivoRecord): boolean {
   return canAccessEmpresa(actor, link.empresaId);
 }
 
+export function canReadAssignedPlan(db: SycloxDatabase, actor: Actor, archivoId: string, operacionId: string) {
+  if (actor.ambito !== 'interno' || !hasPermission(actor, 'catalogo.planos.asignados.leer')) return false;
+  const operation = db.operaciones.find((row) => row.id === operacionId && row.operarioId === actor.usuarioId);
+  const order = operation && db.ordenes.find((row) => row.id === operation.ordenId);
+  if (!order || order.estado === 'entregada' || !canAccessEmpresa(actor, order.empresaId)) return false;
+  const component = db.componentes.find((row) => row.id === order.componenteId);
+  return component?.planoVigente?.archivoId === archivoId && db.vinculosArchivos.some((link) =>
+    link.confirmado && link.archivoId === archivoId && link.tipoRecurso === 'plano_componente' &&
+    link.recursoId === component.id && (link.empresaId === null || link.empresaId === order.empresaId),
+  );
+}
+
 export async function readAuthorizedFile(
   actor: Actor,
   archivoId: string,
+  operacionId?: string,
 ): Promise<{
   archivo: ArchivoPrivadoRecord;
   content: Buffer;
@@ -326,8 +339,12 @@ export async function readAuthorizedFile(
     });
   }
 
+  const assigned = operacionId !== undefined && canReadAssignedPlan(db, actor, archivoId, operacionId);
+  if (operacionId !== undefined && !assigned) {
+    throw new DomainError({ status: 404, code: 'RECURSO_NO_DISPONIBLE', detail: 'Plano no disponible para la asignación.' });
+  }
   const inScopeLinks = confirmedLinks.filter((link) => isLinkInActorScope(actor, link));
-  if (inScopeLinks.length === 0) {
+  if (!assigned && inScopeLinks.length === 0) {
     throw new DomainError({
       status: 404,
       code: 'RECURSO_NO_DISPONIBLE',
@@ -335,7 +352,7 @@ export async function readAuthorizedFile(
     });
   }
 
-  const permitted = inScopeLinks.some((link) => canActorReadLink(actor, link));
+  const permitted = assigned || inScopeLinks.some((link) => canActorReadLink(actor, link));
   if (!permitted) {
     throw new DomainError({
       status: 403,

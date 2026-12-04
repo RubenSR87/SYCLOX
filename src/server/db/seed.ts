@@ -2,6 +2,7 @@ import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypt
 import fs from 'node:fs';
 import path from 'node:path';
 import type { SycloxDatabase } from './types';
+import { buildDemoProfiles } from './rbac-demo';
 
 export function hashPassword(password: string, salt?: string): string {
   const usedSalt = salt ?? randomBytes(16).toString('hex');
@@ -81,6 +82,7 @@ export function createSeedDatabase(filesDir: string): SycloxDatabase {
         passwordHash: devPasswordHash,
         ambito: 'interno',
         perfil: 'admin_interno',
+        alcanceGlobal: true,
         permisosExtra: [],
         permisosDenegados: [],
         empresasPermitidas: null,
@@ -109,7 +111,7 @@ export function createSeedDatabase(filesDir: string): SycloxDatabase {
         perfil: 'operario_planta',
         permisosExtra: [],
         permisosDenegados: [],
-        empresasPermitidas: null,
+        empresasPermitidas: ['emp-demo-a'],
         habilitado: true,
         creadoEn: now,
       },
@@ -122,7 +124,7 @@ export function createSeedDatabase(filesDir: string): SycloxDatabase {
         perfil: 'operario_planta',
         permisosExtra: [],
         permisosDenegados: [],
-        empresasPermitidas: null,
+        empresasPermitidas: ['emp-demo-a', 'emp-demo-b'],
         habilitado: true,
         creadoEn: now,
       },
@@ -135,7 +137,7 @@ export function createSeedDatabase(filesDir: string): SycloxDatabase {
         perfil: 'revisor_comercial',
         permisosExtra: [],
         permisosDenegados: [],
-        empresasPermitidas: null,
+        empresasPermitidas: ['emp-demo-a', 'emp-demo-b'],
         habilitado: true,
         creadoEn: now,
       },
@@ -178,6 +180,7 @@ export function createSeedDatabase(filesDir: string): SycloxDatabase {
         habilitado: true,
         creadoEn: now,
       },
+      ...buildDemoProfiles(devPasswordHash, now),
     ],
     membresias: [
       { id: 'mem-a', usuarioId: 'usr-cliente-a', empresaId: 'emp-demo-a', activa: true, creadaEn: now },

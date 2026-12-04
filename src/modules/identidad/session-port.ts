@@ -1,3 +1,4 @@
+import { canOpenInternalPage, internalPagePermissions, type InternalPage } from './workspace-access';
 import type { SesionPublica } from '@/server/auth/actor';
 
 export type SessionPortErrorCode = 'SESION_REQUERIDA' | 'ACCESO_DENEGADO' | 'CREDENCIALES_INVALIDAS';
@@ -24,25 +25,10 @@ export function filterInternalNavigationByPermissions<
   });
 }
 
-export const INTERNAL_ROUTE_PERMISSIONS: Record<string, readonly string[]> = {
-  '/modulos': [],
-  '/inicio': ['produccion.resumen.leer'],
-  '/catalogo': ['catalogo.leer'],
-  '/comercial': ['cotizaciones.leer', 'cotizaciones.revisar', 'comercial.solicitudes.leer'],
-  '/produccion': ['ordenes.leer', 'produccion.programacion.leer', 'produccion.recepciones.leer'],
-  '/produccion/planta': ['produccion.asignaciones.leer', 'produccion.avances.leer'],
-  '/produccion/recorrido': [],
-  '/calidad': ['calidad.inspecciones.leer', 'trazabilidad.leer'],
-  '/materiales': ['materiales.consumos.leer'],
-  '/posventa': ['posventa.reportes.leer', 'posventa.evaluaciones.leer'],
-  '/administracion': ['ordenes.leer', 'produccion.recepciones.leer'],
-};
+export const INTERNAL_ROUTE_PERMISSIONS = internalPagePermissions;
 
 export function canAccessInternalHref(href: string, permisos: readonly string[]): boolean {
-  const required = INTERNAL_ROUTE_PERMISSIONS[href];
-  if (!required || required.length === 0) return true;
-  const set = new Set(permisos);
-  return required.some((p) => set.has(p));
+  return Object.hasOwn(internalPagePermissions, href) && canOpenInternalPage(href as InternalPage, permisos);
 }
 
 export function createSyntheticSessionPort(scenario: SyntheticSessionScenario): SessionPort {

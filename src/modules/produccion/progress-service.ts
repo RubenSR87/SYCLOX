@@ -4,6 +4,7 @@ import {
   assertEmpresaScope,
   canAccessEmpresa,
   hasPermission,
+  requireAnyPermission,
   requirePermission,
 } from '@/server/auth/guards';
 import { readState } from '@/server/db/storage';
@@ -17,6 +18,7 @@ import { hashPayload, runIdempotentTransaction } from '@/server/http/idempotency
 import { DomainError, type FieldError } from '@/server/http/problem';
 import { paginateSlice, type PaginationMeta, type PaginationParams } from '@/server/http/response';
 import { requireScopedOrder, toOrdenListadoItem, type OrdenListadoItem } from './orders-service';
+import { canReadAssignedPlan } from '@/server/files/file-service';
 
 function requireAssignedOperation(db: SycloxDatabase, actor: Actor, id: string) {
   const operation = db.operaciones.find((row) => row.id === id);
@@ -49,6 +51,7 @@ export interface AsignacionPlantaItem {
   completadas: number;
   saldo: number;
   toleranciaReferencia: string;
+  planoArchivoId?: string;
 }
 
 export interface AvanceVista extends AvanceRecord {
@@ -123,6 +126,7 @@ export async function listarAsignacionesPlanta(
       const tolDim = comp?.dimensiones.find((d) =>
         d.nombre.toLowerCase().includes('tolerancia'),
       );
+      const archivoId = comp?.planoVigente?.archivoId;
 
       return {
         operacionId: op.id,
@@ -143,6 +147,7 @@ export async function listarAsignacionesPlanta(
         completadas: Math.max(0, op.cantidadObjetivo - op.saldo),
         saldo: op.saldo,
         toleranciaReferencia: tolDim ? `${tolDim.valor} ${tolDim.unidad}` : 'Según plano vigente',
+        planoArchivoId: archivoId && canReadAssignedPlan(db, actor, archivoId, op.id) ? archivoId : undefined,
       };
     })
     .sort((a, b) => a.fecha.localeCompare(b.fecha) || a.secuencia - b.secuencia);
@@ -279,12 +284,12 @@ export async function registrarAvance(
     execute: (db) => {
       const { operation: op, order: orden } = requireAssignedOperation(db, actor, operacionId);
 
-      if (!db.maquinas.some((m) => m.id === maquinaId)) {
+      if (maquinaId !== op.maquinaId || !db.maquinas.some((m) => m.id === maquinaId)) {
         throw new DomainError({
           status: 422,
           code: 'DATOS_INVALIDOS',
-          detail: 'La máquina indicada no existe.',
-          errors: [{ campo: 'maquinaId', mensaje: 'Máquina desconocida.' }],
+          detail: 'La máquina indicada no corresponde a la operación asignada.',
+          errors: [{ campo: 'maquinaId', mensaje: 'Usa la máquina programada.' }],
         });
       }
 
@@ -520,7 +525,8 @@ export async function ajustarAvance(
 }
 
 export async function obtenerResumenAvancesOrden(actor: Actor, ordenIdOrNumero: string) {
-  requirePermission(actor, 'ordenes.leer');
+  requirePermission(actor, 'produccion.avances.leer');
+  requireAnyPermission(actor, ['ordenes.leer', 'ordenes.asignadas.leer']);
   const db = await readState();
   const orden =
     db.ordenes.find((o) => o.id === ordenIdOrNumero) ??
@@ -533,9 +539,10 @@ export async function obtenerResumenAvancesOrden(actor: Actor, ordenIdOrNumero: 
     });
   }
   assertEmpresaScope(actor, orden.empresaId);
+  const supervises = hasPermission(actor, 'produccion.programar') || hasPermission(actor, 'produccion.avances.ajustar');
 
   const operaciones = db.operaciones
-    .filter((op) => op.ordenId === orden.id)
+    .filter((op) => op.ordenId === orden.id && (supervises || op.operarioId === actor.usuarioId))
     .sort((a, b) => a.secuencia - b.secuencia)
     .map((op) => ({
       ...op,
@@ -544,8 +551,12 @@ export async function obtenerResumenAvancesOrden(actor: Actor, ordenIdOrNumero: 
       operarioNombre: db.usuarios.find((u) => u.id === op.operarioId)?.nombre ?? op.operarioId,
     }));
 
+  if (!supervises && operaciones.length === 0) {
+    throw new DomainError({ status: 404, code: 'RECURSO_NO_DISPONIBLE', detail: 'La orden no tiene asignaciones visibles.' });
+  }
+  const operationIds = new Set(operaciones.map((op) => op.id));
   const avances = db.avances
-    .filter((a) => a.ordenId === orden.id)
+    .filter((a) => a.ordenId === orden.id && operationIds.has(a.operacionId))
     .sort((a, b) => b.fechaEjecucion.localeCompare(a.fechaEjecucion))
     .map<AvanceVista>((a) => ({
       ...a,
@@ -558,6 +569,7 @@ export async function obtenerResumenAvancesOrden(actor: Actor, ordenIdOrNumero: 
     orden: toOrdenListadoItem(db, orden),
     operaciones,
     avances,
-    maquinas: db.maquinas.map((m) => ({ id: m.id, nombre: m.nombre })),
+    maquinas: db.maquinas.filter((m) => supervises || operaciones.some((op) => op.maquinaId === m.id))
+      .map((m) => ({ id: m.id, nombre: m.nombre })),
   };
 }

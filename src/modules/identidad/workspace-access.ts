@@ -6,7 +6,7 @@ export function workspaceEntry(ambito: Ambito) {
 
 const quoteRead = ['cotizaciones.leer', 'cotizaciones.revisar'] as const;
 
-const internalPagePermissions = {
+export const internalPagePermissions = {
   '/modulos': null,
   '/inicio': ['produccion.resumen.leer'],
   '/catalogo': ['catalogo.leer'],
@@ -25,6 +25,7 @@ const internalPagePermissions = {
   '/produccion/[orden]/programacion': ['produccion.programacion.leer'],
   '/produccion/[orden]/avances': ['produccion.avances.leer'],
   '/produccion/[orden]/recepcion': ['produccion.recepciones.leer'],
+  '/produccion/recepciones': ['produccion.recepciones.leer'],
   '/calidad': ['calidad.inspecciones.leer'],
   '/calidad/inspecciones/nueva': ['calidad.inspecciones.crear'],
   '/materiales': ['materiales.consumos.leer'],
@@ -36,7 +37,7 @@ const internalPagePermissions = {
 
 export type InternalPage = keyof typeof internalPagePermissions;
 
-export function canOpenInternalPage(route: InternalPage, permisos: readonly PermisoCodigo[]) {
+export function canOpenInternalPage(route: InternalPage, permisos: readonly string[]) {
   const required: readonly PermisoCodigo[] | null = internalPagePermissions[route];
   return required === null || required.some((permiso) => permisos.includes(permiso));
 }

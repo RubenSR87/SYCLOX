@@ -6,6 +6,6 @@ export const dynamic = 'force-dynamic';
 
 export default async function QualityPage() {
   const actor = await requireInternalPageAccess('/calidad');
-  const res = await listarOrdenes(actor, {}, { pagina: 1, limite: 50 });
+  const res = await listarOrdenes(actor, {}, { pagina: 1, limite: 50 }, 'calidad.inspecciones.leer');
   return <QualityList ordenes={res.items} />;
 }

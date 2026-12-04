@@ -8,6 +8,7 @@ import {
 } from '@/server/auth/guards';
 import { readState, withTransaction } from '@/server/db/storage';
 import type { EstadoOrden, OrdenRecord, PrioridadOrden, SycloxDatabase } from '@/server/db/types';
+import type { PermisoCodigo } from '@/server/db/types';
 import { DomainError } from '@/server/http/problem';
 import { hashPayload, runIdempotentTransaction } from '@/server/http/idempotency';
 import { paginateSlice, type PaginationMeta, type PaginationParams } from '@/server/http/response';
@@ -124,8 +125,9 @@ export async function listarOrdenes(
     prioridad?: string;
   },
   pagination: PaginationParams,
+  area: PermisoOrdenArea = 'ordenes.leer',
 ): Promise<{ items: OrdenListadoItem[]; meta: PaginationMeta }> {
-  requirePermission(actor, 'ordenes.leer');
+  requirePermission(actor, area);
 
   const estado = filters.estado?.trim() || undefined;
   if (estado && !VALID_ESTADOS.includes(estado as EstadoOrden)) {
@@ -182,8 +184,11 @@ export async function listarOrdenes(
   return paginateSlice(visibles, pagination);
 }
 
-export async function obtenerOrdenAutorizada(actor: Actor, ordenIdOrNumero: string): Promise<OrdenListadoItem> {
-  requirePermission(actor, 'ordenes.leer');
+type PermisoOrdenArea = Extract<PermisoCodigo, 'ordenes.leer' | 'ordenes.editar' | 'calidad.inspecciones.leer' |
+  'calidad.inspecciones.crear' | 'materiales.consumos.leer' | 'produccion.recepciones.leer'>;
+
+export async function obtenerOrdenAutorizada(actor: Actor, ordenIdOrNumero: string, area: PermisoOrdenArea = 'ordenes.leer'): Promise<OrdenListadoItem> {
+  requirePermission(actor, area);
   const db = await readState();
   return toOrdenListadoItem(db, requireScopedOrder(db, actor, ordenIdOrNumero));
 }

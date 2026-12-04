@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
@@ -231,7 +231,7 @@ test('HU16 por HTTP con Next.js en producción y datos sintéticos aislados', as
     }
     const cases = [
       [admin, ['/inicio', '/calidad', '/produccion/planta', '/comercial'], ['/administracion']],
-      [operator, ['/inicio', '/calidad', '/materiales', '/produccion/planta'], ['/comercial', '/posventa']],
+      [operator, ['/produccion/planta'], ['/inicio', '/catalogo', '/produccion', '/calidad', '/materiales', '/produccion/recepciones', '/comercial', '/posventa']],
       [scoped, ['/inicio', '/catalogo', '/comercial'], ['/produccion/planta', '/calidad', '/materiales', '/posventa']],
       [reviewer, ['/comercial', '/catalogo'], ['/inicio', '/produccion', '/calidad']],
     ];
@@ -251,6 +251,13 @@ test('HU16 por HTTP con Next.js en producción y datos sintéticos aislados', as
     }
     assert.equal((await server.request('/inicio', admin)).status, 200);
     assert.equal((await server.request('/produccion/planta', operator)).status, 200);
+    assert.equal((await server.request('/produccion/OP-1054/avances', operator)).status, 200);
+    assert.equal((await server.request('/produccion/OP-DEMO-A1/avances', operator)).status, 404);
+    assert.equal((await server.request('/api/v1/ordenes', operator)).status, 403);
+    assert.equal((await server.request('/api/v1/ordenes/ord-demo-a1/programacion', operator)).status, 403);
+    assert.equal((await server.request('/api/v1/archivos/arq-plano-np-2048?operacionId=op-1054-2', operator)).status, 200);
+    assert.equal((await server.request('/api/v1/archivos/arq-plano-np-demo-01?operacionId=op-1054-2', operator)).status, 404);
+    assert.equal((await server.request('/api/v1/archivos/arq-plano-np-2048', operator)).status, 403);
     assert.equal((await server.request('/calidad/inspecciones/nueva', operator)).status, 403);
     assert.equal((await server.request('/comercial/cotizaciones/nueva', reviewer)).status, 403);
     const signedOut = await server.request('/modulos', revoked);
@@ -324,7 +331,57 @@ test('HU16 por HTTP con Next.js en producción y datos sintéticos aislados', as
     method: 'POST', data, cookie, headers: { 'idempotency-key': key },
   });
 
+  const demoActor = (profile) => login(activeServer, `demo.${profile}@hanex.example`);
+  await t.test('Matriz funcional DEMO: módulos, URLs y endpoints desde sesión real', async () => {
+    const cases = [
+      ['direccion', '/inicio', '/calidad', '/operacion/resumen', '/ordenes/ord-1054/programacion', 403],
+      ['planeamiento_pcp', '/produccion', '/calidad', '/ordenes/ord-1054/programacion', '/calidad/inspecciones', 403],
+      ['preparacion_tecnica', '/catalogo', '/produccion', '/catalogo/componentes', '/ordenes', 403],
+      ['calidad', '/calidad', '/produccion', '/calidad/inspecciones', '/calidad/inspecciones?ordenId=ord-1052', 404],
+      ['materiales_logistica', '/materiales', '/produccion', '/ordenes/ord-1054/consumos', '/ordenes/ord-1052/consumos', 404],
+      ['comercial', '/comercial', '/inicio', '/comercial/solicitudes', '/ordenes', 403],
+      ['administracion', '/modulos', '/administracion', '/sesion', '/ordenes', 403],
+    ];
+    for (const [profile, allowed, denied, allowedApi, deniedApi, status] of cases) {
+      const actor = await demoActor(profile);
+      const modules = await activeServer.request('/modulos', actor);
+      assert.equal(modules.status, 200, profile);
+      const html = await modules.text();
+      assert.ok(html.includes(`href="${allowed}"`), profile);
+      assert.ok(!html.includes(`href="${denied}"`), profile);
+      assert.equal((await activeServer.request(allowed, actor)).status, 200, profile);
+      assert.equal((await activeServer.request(denied, actor)).status, 403, profile);
+      await expectStatus(await api(allowedApi, actor), 200);
+      await expectStatus(await api(deniedApi, actor), status);
+    }
+  });
+
+  await t.test('Migración DEMO idempotente con respaldo y conservación de datos', async () => {
+    const snapshot = await readState();
+    snapshot.usuarios = snapshot.usuarios.filter((user) => !user.id.startsWith('usr-demo-rbac-'));
+    const oldOperator = snapshot.usuarios.find((user) => user.id === 'usr-operario-1');
+    oldOperator.empresasPermitidas = null;
+    const copy = join(dataDir, 'rbac-migration.json');
+    const original = JSON.stringify(snapshot);
+    await writeFile(copy, original);
+    const run = (...args) => execFileSync(process.execPath, ['scripts/migrate-demo-rbac.mjs', copy, ...args], {
+      encoding: 'utf8', env: { ...process.env, SYCLOX_DEMO_PASSWORD: randomBytes(20).toString('hex') },
+    });
+    assert.match(run(), /añadir: 7/);
+    assert.equal(await readFile(copy, 'utf8'), original);
+    const first = run('--apply');
+    const backup = first.match(/Respaldo previo: (.+)/)?.[1].trim();
+    assert.ok(backup);
+    assert.equal(await readFile(backup, 'utf8'), original);
+    const migrated = JSON.parse(await readFile(copy, 'utf8'));
+    assert.equal(migrated.usuarios.length, snapshot.usuarios.length + 7);
+    assert.deepEqual(migrated.usuarios.find((user) => user.id === oldOperator.id).empresasPermitidas, ['emp-demo-a']);
+    for (const key of ['sesiones', 'ordenes', 'operaciones']) assert.deepEqual(migrated[key], snapshot[key]);
+    assert.match(run('--apply'), /Cambios RBAC: no/);
+  });
+
   await t.test('HU05: ventanas adyacentes, solapes, secuencia y versión', async () => {
+    const planner = await demoActor('planeamiento_pcp');
     const path = '/ordenes/ord-demo-a1/programacion';
     const { data: initial } = await (await api(path)).json();
     const first = {
@@ -333,7 +390,7 @@ test('HU16 por HTTP con Next.js en producción y datos sintéticos aislados', as
     };
     const second = { ...first, secuencia: 2, inicio: first.fin, fin: '2027-01-16T11:00:00Z' };
     const program = (operaciones, cookie) => api(path, {
-      method: 'PUT', cookie: cookie ?? admin.cookie,
+      method: 'PUT', cookie: cookie ?? planner.cookie,
       data: { versionEsperada: initial.version, operaciones, prioridad: 'normal', fechaPrevista: first.fecha },
     });
     await expectStatus(await program([first], scoped.cookie), 403);
@@ -379,13 +436,15 @@ test('HU16 por HTTP con Next.js en producción y datos sintéticos aislados', as
   });
 
   await t.test('HU08: decimales exactos, unidades separadas, ajustes y alcance', async () => {
+    const logistics = await demoActor('materiales_logistica');
     const path = '/ordenes/ord-1054/consumos';
     const input = { materialId: 'mat-bronce-660', unidad: 'kg', cantidad: '0.1', fecha: '2026-12-02' };
     await expectStatus(await post(path, input, 'denied', scoped.cookie), 403);
     await expectStatus(await post(path, { ...input, unidad: 'lb' }, 'invalid-unit'), 422);
-    const first = await expectStatus(await post(path, input, 'consumo-1'), 201);
+    await expectStatus(await api('/ordenes/ord-1054', { method: 'PATCH', cookie: logistics.cookie, data: { cantidad: 50, versionEsperada: 1 } }), 403);
+    const first = await expectStatus(await post(path, input, 'consumo-1', logistics.cookie), 201);
     const { data: consumption } = await first.json();
-    assert.equal((await (await post(path, input, 'consumo-1')).json()).data.id, consumption.id);
+    assert.equal((await (await post(path, input, 'consumo-1', logistics.cookie)).json()).data.id, consumption.id);
     await expectStatus(await post(path, { ...input, cantidad: '0.2' }, 'consumo-2'), 201);
     await expectStatus(await post(path, { ...input, unidad: 'm' }, 'consumo-3'), 201);
     const { meta } = await (await api(path + '?limite=1')).json();
@@ -402,12 +461,16 @@ test('HU16 por HTTP con Next.js en producción y datos sintéticos aislados', as
   });
 
   await t.test('HU07/HU17/HU19: inspección, recepción parcial, carreras, archivos y trazabilidad', async () => {
+    const quality = await demoActor('calidad');
+    const planner = await demoActor('planeamiento_pcp');
+    const logistics = await demoActor('materiales_logistica');
     const inspections = '/calidad/inspecciones';
     const base = { ordenId: 'ord-1054', fecha: '2026-12-03', observacion: 'Control sintético' };
     const inspected = await expectStatus(await post(inspections, {
       ...base, loteCodigo: 'L-40', cantidadInspeccionada: 40, resultado: 'conforme',
-    }, 'insp-40'), 201);
+    }, 'insp-40', quality.cookie), 201);
     const { data: good } = await inspected.json();
+    await expectStatus(await post(`${inspections}/${good.id}/liberaciones`, { versionEsperada: 1, cantidad: 1 }, 'planner-forbidden', planner.cookie), 403);
     const blocked = await expectStatus(await post(inspections, {
       ...base, loteCodigo: 'L-10', cantidadInspeccionada: 10, resultado: 'observada',
     }, 'insp-10'), 201);
@@ -433,13 +496,13 @@ test('HU16 por HTTP con Next.js en producción y datos sintéticos aislados', as
 
     const released = await expectStatus(await post(`${inspections}/${good.id}/liberaciones`, {
       versionEsperada: 2, cantidad: 40,
-    }, 'release-40'), 201);
+    }, 'release-40', quality.cookie), 201);
     const { data: release } = await released.json();
     const path = '/ordenes/ord-1054/recepciones';
     const { meta } = await (await api(path)).json();
     const receipt = (referencia, cantidad, key, versionEsperada = meta.versionOrden) => post(path, {
       liberacionId: release.liberacion.id, referencia, cantidad, versionEsperada,
-    }, key);
+    }, key, logistics.cookie);
     const competing = await Promise.all([receipt('R-A', 25, 'receive-a'), receipt('R-B', 25, 'receive-b')]);
     assert.deepEqual(competing.map((response) => response.status).sort(), [201, 409]);
     const success = competing[0].status === 201 ? 'a' : 'b';
@@ -489,6 +552,60 @@ test('HU16 por HTTP con Next.js en producción y datos sintéticos aislados', as
     await expectStatus(await post('/ordenes/ord-1052/consumos', {
       materialId: 'mat-bronce-660', unidad: 'kg', cantidad: '1.000', fecha: '2026-12-03',
     }, 'consumo-cerrado'), 409);
+  });
+
+  await t.test('Una orden nueva cruza PCP, Planta, Logística, Calidad y Dirección con el mismo ID', async () => {
+    const [planner, worker, logistics, quality, direction] = await Promise.all([
+      demoActor('planeamiento_pcp'), login(activeServer, 'operario.cnc@hanex.example'),
+      demoActor('materiales_logistica'), demoActor('calidad'), demoActor('direccion'),
+    ]);
+    const snapshot = await readState();
+    snapshot.pedidosAceptados.push({
+      ...snapshot.pedidosAceptados[0], id: 'pedido-rbac-flujo', referencia: 'REF-RBAC',
+      items: [{ id: 'item-rbac-flujo', componenteId: 'cmp-2048', cantidad: 5 }],
+    });
+    await writeFile(stateFile, JSON.stringify(snapshot));
+    const response = await expectStatus(await post('/ordenes', {
+      pedidoId: 'pedido-rbac-flujo', componenteId: 'cmp-2048', cantidad: 5, fechaRequerida: '2027-02-02',
+    }, 'flow-order', planner.cookie), 201);
+    const order = (await response.json()).data;
+    const orderPath = `/ordenes/${order.id}`;
+    const planned = await expectStatus(await api(orderPath + '/programacion', {
+      method: 'PUT', cookie: planner.cookie, data: {
+        prioridad: 'normal', fechaPrevista: '2027-02-01', versionEsperada: order.version,
+        operaciones: [{ secuencia: 1, procesoId: 'proc-cnc', maquinaId: 'maq-cnc-02',
+          operarioId: 'usr-operario-1', fecha: '2027-02-01', turnoId: 'turno-manana' }],
+      },
+    }), 200);
+    const operation = (await planned.json()).data.operaciones[0];
+    const assignments = (await (await api('/planta/asignaciones?fecha=2027-02-01', worker)).json()).data;
+    assert.deepEqual(assignments.map((row) => row.ordenId), [order.id]);
+    const opPath = `/operaciones/${operation.id}`;
+    await expectStatus(await post(opPath + '/eventos', { tipo: 'inicio', versionEsperada: 1 }, 'flow-start', worker.cookie), 201);
+    const advance = { cantidad: 5, maquinaId: 'maq-cnc-02', fechaEjecucion: '2027-02-01', duracionMin: 1 };
+    await expectStatus(await post(opPath + '/avances', { ...advance, maquinaId: 'maq-cnc-01' }, 'flow-wrong-machine', worker.cookie), 422);
+    await expectStatus(await post(opPath + '/avances', advance, 'flow-progress', worker.cookie), 201);
+    await expectStatus(await post(opPath + '/eventos', { tipo: 'finalizacion', versionEsperada: 2 }, 'flow-end', worker.cookie), 201);
+    await expectStatus(await post(orderPath + '/consumos', {
+      materialId: 'mat-bronce-660', unidad: 'kg', cantidad: '2.000', fecha: '2027-02-01',
+    }, 'flow-material', logistics.cookie), 201);
+    const inspected = await expectStatus(await post('/calidad/inspecciones', {
+      ordenId: order.id, fecha: '2027-02-01', loteCodigo: 'RBAC', resultado: 'conforme', cantidadInspeccionada: 5, observacion: 'DEMO',
+    }, 'flow-inspection', quality.cookie), 201);
+    const inspection = (await inspected.json()).data;
+    const released = await expectStatus(await post(`/calidad/inspecciones/${inspection.id}/liberaciones`, {
+      cantidad: 5, versionEsperada: inspection.version,
+    }, 'flow-release', quality.cookie), 201);
+    const release = (await released.json()).data.liberacion;
+    const { meta } = await (await api(orderPath + '/recepciones', logistics)).json();
+    await expectStatus(await post(orderPath + '/recepciones', {
+      liberacionId: release.id, cantidad: 3, referencia: 'RBAC-PARCIAL', versionEsperada: meta.versionOrden,
+    }, 'flow-receipt', logistics.cookie), 201);
+    const { data } = await (await api('/operacion/resumen', direction)).json();
+    const balance = data.piezasPorOrden.find((row) => row.ordenId === order.id);
+    assert.deepEqual(balance, {
+      ordenId: order.id, objetivo: 5, procesadas: 5, conformes: 5, liberadas: 5, recibidas: 3, entregadas: 0,
+    });
   });
 
   await t.test('Producción rechaza iniciar sesión sin un secreto configurado', async () => {

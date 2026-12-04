@@ -12,6 +12,12 @@ Se recibe un requerimiento, se prepara documentación y se programa o prepara me
 4. Calidad verifica medidas y libera cantidad conforme por lote. Materiales puede registrar consumos en paralelo.
 5. Recepción confirma piezas liberadas. Planeamiento y Dirección consultan avance, saldo y bloqueos. La entrega externa requiere su propio registro.
 
+## Flujo persistido actual
+
+Comercial proporciona la referencia aceptada persistida. `orders-service` valida su saldo y genera la orden. `schedule-service` vincula operaciones, máquinas y operarios elegibles de su empresa. Preparación técnica mantiene la referencia del plano vigente; Planta publica un enlace contextual a ese plano y consume solo asignaciones propias. `progress-service` y `operation-events-service` guardan eventos y cantidades de la misma operación. La última operación determina las piezas procesadas de la orden.
+
+`materials-service` guarda consumos por ID de orden. `quality-service` usa el cierre de la operación final y ese saldo para inspeccionar y liberar lotes. Recepción descuenta de la liberación persistida. `dashboard-service` y `trazabilidad-service` proyectan los mismos registros según alcance y capacidades. Las vistas operativas consultan JSON. El recorrido explicativo, Posventa de muestra, Administración de muestra y los adaptadores de prueba conservan sus propios datos sintéticos. EMITE y Mastercam permanecen fuera del flujo integrado.
+
 ## Fronteras de integración
 
 | Sistema | Observado | MVP y siguiente decisión |

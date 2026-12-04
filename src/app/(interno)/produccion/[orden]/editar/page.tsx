@@ -16,7 +16,7 @@ export default async function EditOrderPage({
 
   let order: Awaited<ReturnType<typeof obtenerOrdenAutorizada>>;
   try {
-    order = await obtenerOrdenAutorizada(actor, orden);
+    order = await obtenerOrdenAutorizada(actor, orden, 'ordenes.editar');
   } catch (error) {
     if (error instanceof DomainError && error.status === 404) {
       notFound();

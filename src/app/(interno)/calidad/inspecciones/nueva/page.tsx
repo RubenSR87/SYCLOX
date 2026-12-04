@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function NewInspectionPage() {
   const actor = await requireInternalPageAccess('/calidad/inspecciones/nueva');
-  const res = await listarOrdenes(actor, {}, { pagina: 1, limite: 50 });
+  const res = await listarOrdenes(actor, {}, { pagina: 1, limite: 50 }, 'calidad.inspecciones.crear');
   return (
     <NewInspection
       ordenes={res.items.map((o) => ({

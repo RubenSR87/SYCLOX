@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { effectiveCompanyIds } from '@/server/db/rbac-demo';
+import { resolveEffectivePermissions } from '@/server/auth/permissions';
 import type { Actor } from '@/server/auth/actor';
 import {
   assertEmpresaScope,
@@ -101,6 +103,13 @@ function rangesOverlap(a: { start: number; end: number }, b: { start: number; en
   return a.start < b.end && b.start < a.end;
 }
 
+function eligibleOperators(db: SycloxDatabase, companyId: string) {
+  const activeCompanies = db.empresas.filter((company) => company.activa).map((company) => company.id);
+  return db.usuarios.filter((user) => user.habilitado && user.ambito === 'interno' &&
+    resolveEffectivePermissions(user).includes('produccion.eventos.crear') &&
+    effectiveCompanyIds(user, activeCompanies).includes(companyId));
+}
+
 function toOperacionVista(db: SycloxDatabase, op: OperacionRecord): OperacionVista {
   return {
     id: op.id,
@@ -141,9 +150,7 @@ function buildProgramacionResponse(db: SycloxDatabase, ordenId: string): Program
     opciones: {
       procesos: db.procesos.map((p) => ({ id: p.id, nombre: p.nombre })),
       maquinas: db.maquinas.map((m) => ({ id: m.id, nombre: m.nombre, area: m.area })),
-      operarios: db.usuarios
-        .filter((u) => u.habilitado && u.ambito === 'interno' && u.permisosDenegados.indexOf('produccion.avances.crear') === -1)
-        .filter((u) => u.perfil === 'operario_planta' || u.perfil === 'admin_interno')
+      operarios: eligibleOperators(db, orden.empresaId)
         .map((u) => ({ id: u.id, nombre: u.nombre })),
       turnos: db.turnos.map((t) => ({
         id: t.id,
@@ -265,6 +272,7 @@ export async function guardarProgramacion(
     }
 
     const errors: FieldError[] = [];
+    const eligibleIds = new Set(eligibleOperators(db, orden.empresaId).map((user) => user.id));
     const seenSequences = new Set<number>();
     const seenIds = new Set<string>();
     const parsedOps: Array<
@@ -314,10 +322,7 @@ export async function guardarProgramacion(
       }
 
       const operarioId = typeof op.operarioId === 'string' ? op.operarioId.trim() : '';
-      const operario = db.usuarios.find(
-        (u) => u.id === operarioId && u.habilitado && u.ambito === 'interno',
-      );
-      if (!operario) {
+      if (!eligibleIds.has(operarioId)) {
         errors.push({ campo: `operaciones[${i}].operarioId`, mensaje: 'Operario no válido.' });
       }
 

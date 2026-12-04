@@ -33,6 +33,7 @@ El recorrido sintético muestra una orden de 50 piezas, dos operaciones y una pa
 - [Product Backlog](arquitectura/product-backlog.md) y [matriz provisional](arquitectura/roles-y-permisos.md)
 - [Modelo de dominio](arquitectura/modelo-y-contratos.md) y [contrato HTTP](arquitectura/api-v1.md)
 - [Mapa de vistas](arquitectura/mapa-vistas.md) y [procesos e integraciones](arquitectura/procesos-e-integraciones.md)
+- [Handoff para el desarrollador A](arquitectura/handoff-desarrollador-a.md)
 
 `src/app` contiene rutas y layouts. `src/modules` agrupa las vistas y el código de negocio por dominio. `src/ui` contiene navegación y componentes comunes. `public/media` conserva ilustraciones de Stitch.
 

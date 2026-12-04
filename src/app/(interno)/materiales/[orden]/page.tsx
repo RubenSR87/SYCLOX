@@ -18,7 +18,7 @@ export default async function MaterialOrderPage({
   let order: Awaited<ReturnType<typeof obtenerOrdenAutorizada>>;
   let materiales: { id: string; nombre: string }[];
   try {
-    order = await obtenerOrdenAutorizada(actor, orden);
+    order = await obtenerOrdenAutorizada(actor, orden, 'materiales.consumos.leer');
     const db = await readState();
     materiales = db.materiales.map((m) => ({ id: m.id, nombre: m.nombre }));
   } catch (error) {

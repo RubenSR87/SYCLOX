@@ -1,3 +1,5 @@
+import type { PermisoCodigo } from '@/server/db/types';
+import { canOpenInternalPage } from '@/modules/identidad/workspace-access';
 import {
   ArrowLeft,
   CalendarDays,
@@ -172,9 +174,11 @@ export function ScheduleView({
 export function PlantView({
   asignaciones,
   actorNombre,
+  permisos,
 }: {
   asignaciones: AsignacionPlantaItem[];
   actorNombre: string;
+  permisos: PermisoCodigo[];
 }) {
   const main = asignaciones[0];
   const percent = main && main.cantidadObjetivo > 0
@@ -187,9 +191,11 @@ export function PlantView({
         title="Trabajo asignado en planta"
         description={`${actorNombre} · ${asignaciones.length} operaciones asignadas`}
       >
-        <ButtonLink href="/produccion" icon={ClipboardList}>
+        {canOpenInternalPage('/produccion', permisos) && (
+          <ButtonLink href="/produccion" icon={ClipboardList}>
           Órdenes de fabricación
         </ButtonLink>
+        )}
       </PageHeading>
 
       {!main ? (
@@ -267,29 +273,12 @@ export function PlantView({
           </div>
 
           <Panel title="Referencias de trabajo" icon={Ruler}>
-            <ul className="records">
-              <li>
-                <strong>Ficha y plano vigente</strong>
-                <RowLink
-                  href={'/catalogo/' + main.numeroParte + '?vista=documentos'}
-                  label="Ver plano vigente"
-                />
-              </li>
-              <li>
-                <strong>Control de calidad</strong>
-                <RowLink
-                  href={'/calidad/' + main.numeroOrden}
-                  label="Ver estado de calidad"
-                />
-              </li>
-              <li>
-                <strong>Consumos de la orden</strong>
-                <RowLink
-                  href={'/materiales/' + main.numeroOrden}
-                  label="Ver consumos de la orden"
-                />
-              </li>
-            </ul>
+            {main.planoArchivoId ? (
+              <RowLink
+                href={`/api/v1/archivos/${encodeURIComponent(main.planoArchivoId)}?operacionId=${encodeURIComponent(main.operacionId)}`}
+                label="Descargar plano vigente"
+              />
+            ) : <p>No hay un plano disponible para esta asignación.</p>}
           </Panel>
         </div>
       )}
@@ -303,6 +292,7 @@ export function ProgressView({
   avances,
   maquinas,
   canAdjust,
+  canReadOrder,
 }: {
   orden: OrdenListadoItem;
   operaciones: {
@@ -316,16 +306,19 @@ export function ProgressView({
   avances: AvanceVista[];
   maquinas: { id: string; nombre: string }[];
   canAdjust: boolean;
+  canReadOrder: boolean;
 }) {
   return (
     <>
       <PageHeading
         title="Avances de producción"
         eyebrow={orden.numeroOrden}
-        description={`${orden.componenteNombre} · Saldo de orden: ${orden.saldo} / ${orden.cantidad} uds.`}
+        description={canReadOrder
+          ? `${orden.componenteNombre} · Saldo de orden: ${orden.saldo} / ${orden.cantidad} uds.`
+          : orden.componenteNombre}
       >
-        <ButtonLink href={'/produccion/' + orden.numeroOrden} icon={ArrowLeft}>
-          Volver a la orden
+        <ButtonLink href={canReadOrder ? '/produccion/' + orden.numeroOrden : '/produccion/planta'} icon={ArrowLeft}>
+          {canReadOrder ? 'Volver a la orden' : 'Volver a Planta'}
         </ButtonLink>
       </PageHeading>
       <ProgressFormClient

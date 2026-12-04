@@ -36,6 +36,8 @@ Scrum propone una revisión con HANEX al cierre de cada sprint y una retrospecti
 
 ## Decisiones que afectan al código
 
+La revisión A1-01/B1-01 y las fichas operativas separan lectura general, asignación propia y acceso sectorial en el entorno DEMO. El [handoff](handoff-desarrollador-a.md) recoge pruebas y decisiones pendientes. Se mantienen pendientes la ratificación por HANEX, HU18 y la integración relacional en la aplicación.
+
 La [entrega de producción de B](b-produccion.md) registra la integración HTTP, las reglas que requieren ratificación y el piloto PostgreSQL de las fichas B1-02 a B3-02.
 
 | Pendiente | Quién valida y cuándo | Trabajo habilitado |

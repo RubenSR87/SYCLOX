@@ -16,7 +16,7 @@ export default async function ReceptionOrderPage({
 
   let order: Awaited<ReturnType<typeof obtenerOrdenAutorizada>>;
   try {
-    order = await obtenerOrdenAutorizada(actor, orden);
+    order = await obtenerOrdenAutorizada(actor, orden, 'produccion.recepciones.leer');
   } catch (error) {
     if (error instanceof DomainError && error.status === 404) {
       notFound();

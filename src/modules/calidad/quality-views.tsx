@@ -80,12 +80,12 @@ export async function QualityDetail({ order, actor }: { order: OrdenListadoItem;
         eyebrow={order.numeroOrden}
         description={`${order.componenteNombre} · ${order.empresaNombre}`}
       >
-        <ButtonLink href={'/produccion/' + order.numeroOrden} icon={ArrowLeft}>
-          Volver a la orden
-        </ButtonLink>
-        <ButtonLink href={'/produccion/' + order.numeroOrden + '/recepcion'} variant="primary">
-          Recepción interna
-        </ButtonLink>
+        <ButtonLink href="/calidad" icon={ArrowLeft}>Calidad</ButtonLink>
+        {hasPermission(actor, 'produccion.recepciones.leer') && (
+          <ButtonLink href={'/produccion/' + order.numeroOrden + '/recepcion'} variant="primary">
+            Recepción interna
+          </ButtonLink>
+        )}
       </PageHeading>
       <QualityDetailClient
         ordenId={order.id}

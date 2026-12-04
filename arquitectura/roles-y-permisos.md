@@ -14,7 +14,33 @@ HANEX debe aprobar las concesiones antes de activar cuentas reales. Cada fila ex
 | Administración | Recepciones y datos administrativos autorizados | Crear recepción en lotes liberados si se confirma el responsable | Administrar cuentas y roles solo con concesión independiente y auditoría. |
 | Cliente · posterior | Solicitudes, ofertas publicadas, pedidos y reportes de su empresa activa | Crear solicitud y reporte propios | Ningún permiso operativo interno. |
 
-Un usuario puede tener varios roles. Unir permisos únicamente dentro del ámbito y alcance donde se concedieron. Validar sesión, capacidad y recurso en cada lectura o comando y cada descarga. Denegar por defecto. Construir navegación desde las capacidades efectivas de la sesión, y repetir el control en servidor aunque se conozca una URL. La demo actual muestra rutas de muestra abiertas sin autenticación.
+Un usuario puede tener varios roles en su propio ámbito y con un alcance de empresas común. Los permisos denegados prevalecen. La navegación usa las capacidades de la sesión. El servidor verifica también recurso, empresa y asignación. Los roles DEMO están restringidos a la empresa sintética A y requieren sesión.
+
+## Matriz anterior y matriz implementada en DEMO
+
+Antes existían un administrador técnico amplio, una cuenta de consulta, un revisor, un cliente y un operario con acceso adicional a órdenes, catálogo, planos generales, programación de lectura, dashboard, calidad y materiales. Ahora la cuenta técnica amplia y las cuentas de consulta y revisión se conservan para regresión. El operario recibe exclusivamente las seis capacidades de Planta de la tabla. La matriz funcional es una propuesta comprobable con datos sintéticos y espera ratificación para uso empresarial.
+
+| Perfil anterior | Cambio de acceso |
+| --- | --- |
+| `admin_interno` | Conserva capacidades técnicas de regresión. Solo el caso técnico DEMO identificado conserva compatibilidad con el alcance global heredado. |
+| `consulta_tecnica_sin_planos` | Conserva catálogo sin planos, órdenes, programación de lectura, dashboard y consulta comercial en su empresa concedida. |
+| `operario_planta` | Pierde catálogo, planos generales, órdenes generales, programación, dashboard, calidad y materiales. Mantiene Planta, el reloj, los avances y agrega plano contextual. |
+| `revisor_comercial` | Conserva consulta y revisión comercial. La cuenta técnica DEMO tiene las dos empresas sintéticas explícitas. |
+| `cliente_portal` | Conserva las acciones del portal circunscritas a la membresía activa. |
+
+| Perfil | Capacidades exactas | Centro de módulos |
+| --- | --- | --- |
+| `direccion` | `produccion.resumen.leer`, `trazabilidad.leer`, `ordenes.leer` | Gerencia, órdenes de consulta y recorrido sintético |
+| `planeamiento_pcp` | `ordenes.leer`, `ordenes.crear`, `ordenes.editar`, `produccion.programacion.leer`, `produccion.programar` | Planeamiento y recorrido sintético |
+| `preparacion_tecnica` | `catalogo.leer`, `catalogo.planos.leer` | Preparación técnica |
+| `operario_planta` | `catalogo.planos.asignados.leer`, `ordenes.asignadas.leer`, `produccion.asignaciones.leer`, `produccion.avances.leer`, `produccion.avances.crear`, `produccion.eventos.crear` | Planta |
+| `calidad` | `calidad.inspecciones.leer`, `calidad.inspecciones.crear`, `calidad.certificados.leer`, `calidad.certificados.editar`, `calidad.liberar`, `trazabilidad.leer` | Calidad |
+| `materiales_logistica` | `materiales.consumos.leer`, `materiales.consumos.crear`, `produccion.recepciones.leer`, `produccion.recepciones.crear` | Materiales y Recepción interna |
+| `comercial` | `comercial.solicitudes.leer`, `cotizaciones.leer`, `cotizaciones.editar`, `cotizaciones.enviar_revision` | Comercial |
+| `administracion` | Concesiones operativas vacías hasta ratificación. La capacidad independiente existente es `identidad.roles.administrar`. | Centro de módulos sin accesos sectoriales |
+| `cliente_portal` | `portal.solicitudes.leer`, `portal.solicitudes.crear`, `portal.cotizaciones.leer`, `portal.pedidos.leer`, `portal.reportes.leer`, `portal.reportes.crear` | Portal de la empresa activa |
+
+Los perfiles técnicos preexistentes conservan sus capacidades exactas en [permissions.ts](../src/server/auth/permissions.ts). Las mismas reglas de visibilidad se usan en centro, navegación y acceso a página. Los roles funcionales carecen inicialmente de excepciones de solape, ajuste de avances y consumos, regularización de calidad, aprobación/publicación comercial y administración.
 
 ## Personas observadas y funciones por confirmar
 

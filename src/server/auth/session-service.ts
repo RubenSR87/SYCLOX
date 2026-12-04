@@ -12,6 +12,7 @@ import {
   type SesionPublica,
 } from './actor';
 import { resolveEffectivePermissions } from './permissions';
+import { effectiveCompanyIds } from '../db/rbac-demo';
 
 export const SESSION_COOKIE_NAME = 'syclox_session';
 const SESSION_TTL_MS = 1000 * 60 * 60 * 12; // 12 horas
@@ -85,7 +86,7 @@ function buildActorFromUser(
     ambito: 'interno',
     empresaId: null,
     empresaNombre: null,
-    empresasPermitidas: usuario.empresasPermitidas ? [...usuario.empresasPermitidas] : null,
+    empresasPermitidas: effectiveCompanyIds(usuario, db.empresas.filter((empresa) => empresa.activa).map((empresa) => empresa.id)),
     permisos: resolveEffectivePermissions(usuario),
   };
 }

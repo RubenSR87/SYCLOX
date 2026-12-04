@@ -8,6 +8,8 @@ const config: NextConfig = {
   devIndicators: false,
   async headers() {
     return [
+      { source: '/modulos', headers: privateNoStoreHeaders },
+      { source: '/modulos/:path*', headers: privateNoStoreHeaders },
       { source: '/inicio/:path*', headers: privateNoStoreHeaders },
       { source: '/catalogo/:path*', headers: privateNoStoreHeaders },
       { source: '/comercial/:path*', headers: privateNoStoreHeaders },

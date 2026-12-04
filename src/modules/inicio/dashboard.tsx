@@ -17,6 +17,7 @@ import { fromOrdenListadoItem, OrderCollection } from '@/modules/produccion/orde
 import {
   ButtonLink,
   Callout,
+  DataCells,
   EmptyState,
   PageHeading,
   Panel,
@@ -187,6 +188,29 @@ export function Dashboard({
             ))}
           </div>
         </section>
+
+        <Panel
+          title="Balance transversal de piezas (HU19)"
+          icon={Workflow}
+          tools={
+            <ButtonLink href="/produccion/recorrido" variant="quiet">
+              Ver recorrido sintético
+            </ButtonLink>
+          }
+        >
+          <div className="panel-body">
+            <DataCells
+              items={[
+                { label: 'Objetivo total', value: `${resumen.piezasResumen.objetivo} uds.` },
+                { label: 'Procesadas (última op.)', value: `${resumen.piezasResumen.procesadas} uds.` },
+                { label: 'Conformes', value: `${resumen.piezasResumen.conformes} uds.` },
+                { label: 'Liberadas', value: `${resumen.piezasResumen.liberadas} uds.` },
+                { label: 'Recibidas', value: `${resumen.piezasResumen.recibidas} uds.` },
+                { label: 'Entregadas', value: `${resumen.piezasResumen.entregadas} uds.` },
+              ]}
+            />
+          </div>
+        </Panel>
 
         <Panel
           title="Secuencia de producción"

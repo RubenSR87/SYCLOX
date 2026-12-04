@@ -1,9 +1,38 @@
 import { notFound } from 'next/navigation';
-import { findOrder } from '@/modules/produccion/demo';
 import { OrderForm } from '@/modules/produccion/order-views';
+import {
+  listarPedidosAceptadosDisponibles,
+  obtenerOrdenAutorizada,
+} from '@/modules/produccion/orders-service';
+import { requireActorWithAmbito } from '@/server/auth/guards';
+import { DomainError } from '@/server/http/problem';
 
-export default async function EditOrderPage({ params }: { params: Promise<{ orden: string }> }) {
-  const order = findOrder((await params).orden);
-  if (!order) notFound();
-  return <OrderForm order={order} />;
+export const dynamic = 'force-dynamic';
+
+export default async function EditOrderPage({
+  params,
+}: {
+  params: Promise<{ orden: string }>;
+}) {
+  const actor = await requireActorWithAmbito('interno');
+  const { orden } = await params;
+
+  let loaded: {
+    order: Awaited<ReturnType<typeof obtenerOrdenAutorizada>>;
+    pedidos: Awaited<ReturnType<typeof listarPedidosAceptadosDisponibles>>;
+  };
+  try {
+    const [order, pedidos] = await Promise.all([
+      obtenerOrdenAutorizada(actor, orden),
+      listarPedidosAceptadosDisponibles(actor),
+    ]);
+    loaded = { order, pedidos };
+  } catch (error) {
+    if (error instanceof DomainError && error.status === 404) {
+      notFound();
+    }
+    throw error;
+  }
+
+  return <OrderForm order={loaded.order} pedidos={loaded.pedidos} />;
 }

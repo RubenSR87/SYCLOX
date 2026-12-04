@@ -1,50 +1,90 @@
-import { ArrowLeft, Package, Plus } from 'lucide-react';
-import { orders, type DemoOrder } from '@/modules/produccion/demo';
-import { ButtonLink, DataCells, EmptyState, PageHeading, Panel, RowLink } from '@/ui/primitives';
-import { PreviewForm } from '@/ui/preview-form';
+import { ArrowLeft, Package } from 'lucide-react';
+import type { OrdenListadoItem } from '@/modules/produccion/orders-service';
+import {
+  ButtonLink,
+  EmptyState,
+  PageHeading,
+  Panel,
+  RowLink,
+  Status,
+} from '@/ui/primitives';
+import { createSyntheticMaterialsPort } from './materials-port';
+import { MaterialsClient } from './materials-client';
 
-export function MaterialsList() {
+export function MaterialsList({ ordenes }: { ordenes: OrdenListadoItem[] }) {
   return (
     <>
-      <PageHeading title="Consumos de materiales" description="Consulta cantidades previstas y utilizadas por orden de fabricación." />
-      <Panel title="Seleccionar orden" icon={Package}>
-        <ul className="records">
-          {orders.map((order) => (
-            <li key={order.id}>
-              <div className="record-copy"><strong className="code">{order.id}</strong><p>{order.piece}</p></div>
-              <RowLink href={'/materiales/' + order.id} label={'Ver consumos de ' + order.id} />
-            </li>
-          ))}
-        </ul>
+      <PageHeading
+        title="Consumos de materiales"
+        description="Consulta consumos por material y unidad, ajustes auditados y totales por orden."
+      />
+      <Panel
+        title="Seleccionar orden"
+        icon={Package}
+        tools={<Status>{ordenes.length} órdenes</Status>}
+      >
+        {ordenes.length ? (
+          <ul className="records">
+            {ordenes.map((order) => (
+              <li key={order.id}>
+                <div className="record-copy">
+                  <strong className="code">
+                    {order.numeroOrden} · {order.numeroParte}
+                  </strong>
+                  <p>
+                    {order.componenteNombre} · {order.empresaNombre}
+                  </p>
+                </div>
+                <RowLink
+                  href={'/materiales/' + order.numeroOrden}
+                  label={'Ver consumos de ' + order.numeroOrden}
+                />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <EmptyState title="Sin órdenes disponibles">
+            No existen órdenes visibles en tu ámbito.
+          </EmptyState>
+        )}
       </Panel>
     </>
   );
 }
 
-export function MaterialDetail({ order }: { order: DemoOrder }) {
+export async function MaterialDetail({
+  order,
+  materiales,
+}: {
+  order: OrdenListadoItem;
+  materiales: { id: string; nombre: string }[];
+}) {
+  const ordenCerrada = order.estado === 'entregada';
+  const port = createSyntheticMaterialsPort({ ordenCerrada });
+  const res = await port.listarConsumos(order.id);
+  const data = res.ok
+    ? res.data
+    : { consumos: [], totales: [], ordenCerrada };
+
   return (
     <>
-      <PageHeading title="Consumos por orden" eyebrow={order.id} description={order.piece}>
-        <ButtonLink href="/materiales" icon={ArrowLeft}>Materiales</ButtonLink>
+      <PageHeading
+        title="Consumos por orden"
+        eyebrow={order.numeroOrden}
+        description={`${order.componenteNombre} · ${order.empresaNombre}`}
+      >
+        <ButtonLink href="/materiales" icon={ArrowLeft}>
+          Materiales
+        </ButtonLink>
+        <ButtonLink href={'/produccion/' + order.numeroOrden}>Ver orden</ButtonLink>
       </PageHeading>
-      <div className="columns">
-        <Panel title="Consumo registrado" icon={Package}>
-          {order.id === 'OP-1054' ? <div className="panel-body">
-            <DataCells items={[{ label: 'Material', value: 'Bronce SAE 660' }, { label: 'Previsto', value: '78 kg' }, { label: 'Consumido', value: '51.5 kg' }]} />
-          </div> : <EmptyState title="Sin consumos registrados">Todavía no hay movimientos de ejemplo para esta orden.</EmptyState>}
-        </Panel>
-        <Panel title="Nuevo registro o corrección" icon={Plus}>
-          <div className="panel-body">
-            <PreviewForm action="Simular consumo" fields={[
-              { name: 'consumo-material', label: 'Material', required: true },
-              { name: 'consumo-unidad', label: 'Unidad', kind: 'select', options: ['kg', 'm', 'unidad'], required: true },
-              { name: 'consumo-cantidad', label: 'Cantidad', kind: 'number', min: 0.01, step: 0.01, required: true },
-              { name: 'consumo-fecha', label: 'Fecha de consumo', kind: 'date', required: true },
-              { name: 'consumo-motivo', label: 'Motivo si es una corrección', kind: 'textarea' },
-            ]} />
-          </div>
-        </Panel>
-      </div>
+      <MaterialsClient
+        ordenId={order.id}
+        ordenCerrada={data.ordenCerrada}
+        materiales={materiales}
+        initialConsumos={data.consumos}
+        initialTotales={data.totales}
+      />
     </>
   );
 }

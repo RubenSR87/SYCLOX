@@ -27,6 +27,7 @@ self.addEventListener('fetch', (event) => {
   // Excluir estrictamente API, páginas privadas y descargas de archivos de la caché compartida
   if (
     url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/modulos') ||
     url.pathname.startsWith('/inicio') ||
     url.pathname.startsWith('/catalogo') ||
     url.pathname.startsWith('/comercial') ||

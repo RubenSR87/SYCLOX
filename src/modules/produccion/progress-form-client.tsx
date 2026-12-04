@@ -1,11 +1,30 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { Factory, Wrench } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { Factory, Pause, Play, SquareCheck, Timer, Wrench } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Status } from '@/ui/primitives';
+import { Status, type Tone } from '@/ui/primitives';
+import {
+  createHttpExecutionPort,
+  createSyntheticExecutionPort,
+  type EstadoOperacion,
+  type TipoEventoOperacion,
+} from './execution-port';
 import type { AvanceVista } from './progress-service';
+
+function clockTone(estado: EstadoOperacion): { label: string; tone: Tone } {
+  switch (estado) {
+    case 'pendiente':
+      return { label: 'Pendiente de inicio', tone: 'neutral' };
+    case 'en_curso':
+      return { label: 'En curso', tone: 'accent' };
+    case 'pausada':
+      return { label: 'Pausada', tone: 'warning' };
+    case 'finalizada':
+      return { label: 'Finalizada', tone: 'good' };
+  }
+}
 
 export function ProgressFormClient({
   operaciones,
@@ -28,9 +47,26 @@ export function ProgressFormClient({
   const router = useRouter();
   const [operacionId, setOperacionId] = useState(operaciones[0]?.id ?? '');
   const selectedOp = operaciones.find((o) => o.id === operacionId) ?? operaciones[0];
+
+  const executionPort = useMemo(() => {
+    const initialCompleted = selectedOp
+      ? Math.max(0, selectedOp.cantidadObjetivo - selectedOp.saldo)
+      : 0;
+    return createHttpExecutionPort(
+      createSyntheticExecutionPort({
+        initialCompleted,
+        initialObjective: selectedOp?.cantidadObjetivo ?? 50,
+      }),
+    );
+  }, [selectedOp]);
+
+  const [clockState, setClockState] = useState<EstadoOperacion>('pendiente');
+  const [clockVersion, setClockVersion] = useState(1);
+  const [effectiveMin, setEffectiveMin] = useState(0);
+  const [clockFeedback, setClockFeedback] = useState<string | null>(null);
+
   const [maquinaId, setMaquinaId] = useState(selectedOp?.maquinaId ?? maquinas[0]?.id ?? '');
   const [cantidad, setCantidad] = useState('1');
-  const [duracionMin, setDuracionMin] = useState('45');
   const [nota, setNota] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -41,6 +77,33 @@ export function ProgressFormClient({
   const [adjustCantidad, setAdjustCantidad] = useState('');
   const [adjustMotivo, setAdjustMotivo] = useState('');
   const adjustKeyRef = useRef<string | null>(null);
+
+  async function handleClockEvent(tipo: TipoEventoOperacion) {
+    if (!operacionId) return;
+    setSubmitting(true);
+    setErrorMessage(null);
+    setClockFeedback(null);
+
+    const key = crypto.randomUUID();
+    const result = await executionPort.registrarEvento(
+      operacionId,
+      { tipo, versionEsperada: clockVersion },
+      key,
+    );
+    setSubmitting(false);
+
+    if (!result.ok) {
+      setErrorMessage(result.detail);
+      return;
+    }
+
+    setClockState(result.data.estado);
+    setClockVersion(result.data.version);
+    setEffectiveMin(result.data.tiempoEfectivoMin);
+    setClockFeedback(
+      `Evento "${tipo}" registrado. Tiempo efectivo acumulado (sin pausas): ${result.data.tiempoEfectivoMin} min.`,
+    );
+  }
 
   async function handleSubmitProgress(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -54,42 +117,29 @@ export function ProgressFormClient({
       idempotencyKeyRef.current = crypto.randomUUID();
     }
 
-    try {
-      const response = await fetch(`/api/v1/operaciones/${operacionId}/avances`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Idempotency-Key': idempotencyKeyRef.current,
-        },
-        body: JSON.stringify({
-          maquinaId,
-          cantidad: Number(cantidad),
-          duracionMin: Number(duracionMin),
-          fechaEjecucion: new Date().toISOString(),
-          nota: nota.trim() || null,
-        }),
-      });
+    const result = await executionPort.registrarAvance(
+      operacionId,
+      {
+        maquinaId,
+        cantidad: Number(cantidad),
+        duracionMin: Math.max(1, effectiveMin || 1),
+        fechaEjecucion: new Date().toISOString(),
+        nota: nota.trim() || null,
+      },
+      idempotencyKeyRef.current,
+    );
 
-      const payload = (await response.json().catch(() => null)) as {
-        detail?: string;
-        data?: { saldoOperacion: number };
-      } | null;
-
-      if (!response.ok) {
-        setErrorMessage(payload?.detail ?? 'No se pudo registrar el avance.');
-        return;
-      }
-
-      idempotencyKeyRef.current = null;
-      setSuccessMessage(
-        `Avance registrado. Saldo pendiente en la operación: ${payload?.data?.saldoOperacion ?? 0} uds.`,
-      );
-      router.refresh();
-    } catch {
-      setErrorMessage('Error de conexión al registrar el avance.');
-    } finally {
-      setSubmitting(false);
+    setSubmitting(false);
+    if (!result.ok) {
+      setErrorMessage(result.detail);
+      return;
     }
+
+    idempotencyKeyRef.current = null;
+    setSuccessMessage(
+      `Avance de piezas registrado. Saldo pendiente en la operación: ${result.data.saldoOperacion} uds.`,
+    );
+    router.refresh();
   }
 
   async function handleAdjustSubmit(avance: AvanceVista) {
@@ -101,152 +151,197 @@ export function ProgressFormClient({
       adjustKeyRef.current = crypto.randomUUID();
     }
 
-    try {
-      const response = await fetch(`/api/v1/avances/${avance.id}/ajustes`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Idempotency-Key': adjustKeyRef.current,
-        },
-        body: JSON.stringify({
-          cantidad: Number(adjustCantidad),
-          motivo: adjustMotivo,
-          versionEsperada: avance.version,
-        }),
-      });
-      const payload = (await response.json().catch(() => null)) as { detail?: string } | null;
+    const result = await executionPort.ajustarAvance(
+      avance.id,
+      {
+        cantidad: Number(adjustCantidad),
+        motivo: adjustMotivo,
+        versionEsperada: avance.version,
+      },
+      adjustKeyRef.current,
+    );
 
-      if (!response.ok) {
-        setErrorMessage(payload?.detail ?? 'No se pudo registrar el ajuste.');
-        return;
-      }
-
-      adjustKeyRef.current = null;
-      setAdjustingAvanceId(null);
-      setAdjustMotivo('');
-      setSuccessMessage('Ajuste auditado guardado conservando el valor original.');
-      router.refresh();
-    } catch {
-      setErrorMessage('Error de conexión al ajustar el avance.');
-    } finally {
-      setSubmitting(false);
+    setSubmitting(false);
+    if (!result.ok) {
+      setErrorMessage(result.detail);
+      return;
     }
+
+    adjustKeyRef.current = null;
+    setAdjustingAvanceId(null);
+    setAdjustMotivo('');
+    setSuccessMessage('Ajuste auditado guardado conservando el valor original.');
+    router.refresh();
   }
+
+  const clockBadge = clockTone(clockState);
 
   return (
     <div className="columns">
-      <div className="panel">
-        <div className="panel-heading">
-          <h2>
-            <Factory size={17} aria-hidden="true" />
-            Registrar avance
-          </h2>
-        </div>
-        <div className="panel-body">
-          {operaciones.length === 0 ? (
-            <p className="muted">
-              Esta orden aún no tiene operaciones programadas. Programa primero las operaciones para registrar avances.
+      <div className="stack">
+        <div className="panel">
+          <div className="panel-heading">
+            <h2>
+              <Timer size={17} aria-hidden="true" />
+              Cronómetro de operación (HU06)
+            </h2>
+            <Status tone={clockBadge.tone}>{clockBadge.label}</Status>
+          </div>
+          <div className="panel-body stack">
+            <p className="small muted">
+              Los eventos de inicio, pausa, reanudación y fin registran tiempo efectivo por separado del conteo de piezas.
             </p>
-          ) : (
-            <form
-              className="stack"
-              method="post"
-              onSubmit={handleSubmitProgress}
-              onChange={() => {
-                idempotencyKeyRef.current = null;
-                setErrorMessage(null);
-                setSuccessMessage(null);
-              }}
-            >
-              <div className="form-grid">
-                <div className="field">
-                  <label htmlFor="av-op">Operación asignada</label>
-                  <select
-                    id="av-op"
-                    value={operacionId}
-                    onChange={(e) => {
-                      const nextId = e.target.value;
-                      setOperacionId(nextId);
-                      const found = operaciones.find((o) => o.id === nextId);
-                      if (found) setMaquinaId(found.maquinaId);
-                    }}
-                  >
-                    {operaciones.map((op) => (
-                      <option key={op.id} value={op.id}>
-                        Sec. {op.secuencia} · {op.procesoNombre} (Saldo: {op.saldo})
-                      </option>
-                    ))}
-                  </select>
+            <div className="actions">
+              <strong className="mono">Tiempo efectivo: {effectiveMin} min</strong>
+            </div>
+            <div className="actions">
+              <button
+                type="button"
+                className="button button--primary"
+                disabled={submitting || !operacionId || clockState !== 'pendiente'}
+                onClick={() => void handleClockEvent('inicio')}
+              >
+                <Play size={16} aria-hidden="true" />
+                Iniciar
+              </button>
+              <button
+                type="button"
+                className="button button--secondary"
+                disabled={submitting || !operacionId || clockState !== 'en_curso'}
+                onClick={() => void handleClockEvent('pausa')}
+              >
+                <Pause size={16} aria-hidden="true" />
+                Pausar
+              </button>
+              <button
+                type="button"
+                className="button button--secondary"
+                disabled={submitting || !operacionId || clockState !== 'pausada'}
+                onClick={() => void handleClockEvent('reanudacion')}
+              >
+                <Play size={16} aria-hidden="true" />
+                Reanudar
+              </button>
+              <button
+                type="button"
+                className="button button--dark"
+                disabled={submitting || !operacionId || clockState !== 'en_curso'}
+                onClick={() => void handleClockEvent('finalizacion')}
+              >
+                <SquareCheck size={16} aria-hidden="true" />
+                Finalizar
+              </button>
+            </div>
+            {clockFeedback && (
+              <p className="form-feedback" role="status">
+                {clockFeedback}
+              </p>
+            )}
+          </div>
+        </div>
+
+        <div className="panel">
+          <div className="panel-heading">
+            <h2>
+              <Factory size={17} aria-hidden="true" />
+              Registrar piezas procesadas
+            </h2>
+          </div>
+          <div className="panel-body">
+            {operaciones.length === 0 ? (
+              <p className="muted">
+                Esta orden aún no tiene operaciones programadas. Programa primero las operaciones para registrar avances.
+              </p>
+            ) : (
+              <form
+                className="stack"
+                method="post"
+                onSubmit={handleSubmitProgress}
+                onChange={() => {
+                  idempotencyKeyRef.current = null;
+                  setErrorMessage(null);
+                  setSuccessMessage(null);
+                }}
+              >
+                <div className="form-grid">
+                  <div className="field">
+                    <label htmlFor="av-op">Operación asignada</label>
+                    <select
+                      id="av-op"
+                      value={operacionId}
+                      onChange={(e) => {
+                        const nextId = e.target.value;
+                        setOperacionId(nextId);
+                        const found = operaciones.find((o) => o.id === nextId);
+                        if (found) setMaquinaId(found.maquinaId);
+                      }}
+                    >
+                      {operaciones.map((op) => (
+                        <option key={op.id} value={op.id}>
+                          Sec. {op.secuencia} · {op.procesoNombre} (Saldo: {op.saldo})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label htmlFor="av-maq">Máquina utilizada</label>
+                    <select
+                      id="av-maq"
+                      value={maquinaId}
+                      onChange={(e) => setMaquinaId(e.target.value)}
+                    >
+                      {maquinas.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.nombre}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="field field--wide">
+                    <label htmlFor="av-cant">Cantidad procesada (piezas)</label>
+                    <input
+                      id="av-cant"
+                      type="number"
+                      min={1}
+                      required
+                      value={cantidad}
+                      onChange={(e) => setCantidad(e.target.value)}
+                    />
+                    {selectedOp && (
+                      <small className="muted">
+                        Saldo actual de la operación: {selectedOp.saldo} uds.
+                      </small>
+                    )}
+                  </div>
+                  <div className="field field--wide">
+                    <label htmlFor="av-nota">Observación</label>
+                    <textarea
+                      id="av-nota"
+                      rows={2}
+                      value={nota}
+                      onChange={(e) => setNota(e.target.value)}
+                    />
+                  </div>
                 </div>
-                <div className="field">
-                  <label htmlFor="av-maq">Máquina utilizada</label>
-                  <select
-                    id="av-maq"
-                    value={maquinaId}
-                    onChange={(e) => setMaquinaId(e.target.value)}
-                  >
-                    {maquinas.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.nombre}
-                      </option>
-                    ))}
-                  </select>
+                {errorMessage && (
+                  <p className="access-error" role="alert">
+                    {errorMessage}
+                  </p>
+                )}
+                {successMessage && (
+                  <p className="form-feedback" role="status">
+                    {successMessage}
+                  </p>
+                )}
+                <div className="actions">
+                  <button type="submit" className="button button--primary" disabled={submitting}>
+                    <Factory size={17} aria-hidden="true" />
+                    {submitting ? 'Registrando...' : 'Registrar piezas'}
+                  </button>
                 </div>
-                <div className="field">
-                  <label htmlFor="av-cant">Cantidad procesada</label>
-                  <input
-                    id="av-cant"
-                    type="number"
-                    min={1}
-                    required
-                    value={cantidad}
-                    onChange={(e) => setCantidad(e.target.value)}
-                  />
-                  {selectedOp && (
-                    <small className="muted">
-                      Saldo actual de la operación: {selectedOp.saldo} uds.
-                    </small>
-                  )}
-                </div>
-                <div className="field">
-                  <label htmlFor="av-min">Duración (min)</label>
-                  <input
-                    id="av-min"
-                    type="number"
-                    min={1}
-                    required
-                    value={duracionMin}
-                    onChange={(e) => setDuracionMin(e.target.value)}
-                  />
-                </div>
-                <div className="field field--wide">
-                  <label htmlFor="av-nota">Observación</label>
-                  <textarea
-                    id="av-nota"
-                    rows={2}
-                    value={nota}
-                    onChange={(e) => setNota(e.target.value)}
-                  />
-                </div>
-              </div>
-              {errorMessage && (
-                <p className="access-error" role="alert">
-                  {errorMessage}
-                </p>
-              )}
-              {successMessage && (
-                <p className="form-feedback" role="status">
-                  {successMessage}
-                </p>
-              )}
-              <div className="actions">
-                <button type="submit" className="button button--primary" disabled={submitting}>
-                  <Factory size={17} aria-hidden="true" />
-                  {submitting ? 'Registrando...' : 'Registrar avance'}
-                </button>
-              </div>
-            </form>
-          )}
+              </form>
+            )}
+          </div>
         </div>
       </div>
 
@@ -263,14 +358,20 @@ export function ProgressFormClient({
           <ul className="records">
             {avances.map((av) => (
               <li key={av.id} style={{ display: 'grid', gap: '8px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', width: '100%' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    gap: '8px',
+                    width: '100%',
+                  }}
+                >
                   <div className="record-copy">
                     <strong>
                       {av.maquinaNombre} · {av.operarioNombre}
                     </strong>
                     <p>
-                      Original: {av.cantidad} uds. ({av.duracionMin} min) · Efectivo:{' '}
-                      {av.cantidadEfectiva} uds.
+                      Original: {av.cantidad} uds. · Efectivo: {av.cantidadEfectiva} uds.
                     </p>
                     {av.ajustes.length > 0 && (
                       <p className="small muted">

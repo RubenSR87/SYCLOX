@@ -193,3 +193,61 @@ export async function obtenerOrdenAutorizada(actor: Actor, ordenIdOrNumero: stri
   assertEmpresaScope(actor, orden.empresaId);
   return toOrdenListadoItem(db, orden);
 }
+
+export interface PedidoAceptadoResumen {
+  id: string;
+  empresaId: string;
+  empresaNombre: string;
+  referencia: string;
+  fechaAceptacion: string;
+  fechaAprobada: string | null;
+  items: {
+    id: string;
+    componenteId: string;
+    numeroParte: string;
+    componenteNombre: string;
+    cantidad: number;
+    saldoParaOrden: number;
+  }[];
+}
+
+export async function listarPedidosAceptadosDisponibles(
+  actor: Actor,
+): Promise<PedidoAceptadoResumen[]> {
+  requirePermission(actor, 'ordenes.leer');
+  const db = await readState();
+
+  return db.pedidosAceptados
+    .filter((ped) => canAccessEmpresa(actor, ped.empresaId))
+    .map<PedidoAceptadoResumen>((ped) => {
+      const empresa = db.empresas.find((e) => e.id === ped.empresaId);
+      const items = ped.items
+        .map((item) => {
+          const comp = db.componentes.find((c) => c.id === item.componenteId);
+          const comprometido = db.ordenes
+            .filter((o) => o.pedidoItemId === item.id)
+            .reduce((acc, o) => acc + o.cantidad, 0);
+          return {
+            id: item.id,
+            componenteId: item.componenteId,
+            numeroParte: comp?.numeroParte ?? item.componenteId,
+            componenteNombre: comp?.nombre ?? item.componenteId,
+            cantidad: item.cantidad,
+            saldoParaOrden: Math.max(0, item.cantidad - comprometido),
+          };
+        })
+        .filter((item) => item.saldoParaOrden > 0);
+
+      return {
+        id: ped.id,
+        empresaId: ped.empresaId,
+        empresaNombre: empresa?.nombre ?? ped.empresaId,
+        referencia: ped.referencia,
+        fechaAceptacion: ped.fechaAceptacion,
+        fechaAprobada: ped.fechaAprobada,
+        items,
+      };
+    })
+    .filter((ped) => ped.items.length > 0)
+    .sort((a, b) => b.fechaAceptacion.localeCompare(a.fechaAceptacion));
+}

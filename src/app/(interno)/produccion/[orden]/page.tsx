@@ -1,13 +1,28 @@
 import { notFound } from 'next/navigation';
-import { findOrder, orders } from '@/modules/produccion/demo';
 import { OrderView } from '@/modules/produccion/order-views';
+import { obtenerOrdenAutorizada } from '@/modules/produccion/orders-service';
+import { requireActorWithAmbito } from '@/server/auth/guards';
+import { DomainError } from '@/server/http/problem';
 
-export function generateStaticParams() {
-  return orders.map(({ id }) => ({ orden: id }));
-}
+export const dynamic = 'force-dynamic';
 
-export default async function OrderPage({ params }: { params: Promise<{ orden: string }> }) {
-  const order = findOrder((await params).orden);
-  if (!order) notFound();
+export default async function OrderPage({
+  params,
+}: {
+  params: Promise<{ orden: string }>;
+}) {
+  const actor = await requireActorWithAmbito('interno');
+  const { orden } = await params;
+
+  let order: Awaited<ReturnType<typeof obtenerOrdenAutorizada>>;
+  try {
+    order = await obtenerOrdenAutorizada(actor, orden);
+  } catch (error) {
+    if (error instanceof DomainError && error.status === 404) {
+      notFound();
+    }
+    throw error;
+  }
+
   return <OrderView order={order} />;
 }

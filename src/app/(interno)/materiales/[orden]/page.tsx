@@ -1,9 +1,32 @@
 import { notFound } from 'next/navigation';
 import { MaterialDetail } from '@/modules/materiales/material-views';
-import { findOrder } from '@/modules/produccion/demo';
+import { obtenerOrdenAutorizada } from '@/modules/produccion/orders-service';
+import { requireActorWithAmbito } from '@/server/auth/guards';
+import { readState } from '@/server/db/storage';
+import { DomainError } from '@/server/http/problem';
 
-export default async function MaterialOrderPage({ params }: { params: Promise<{ orden: string }> }) {
-  const order = findOrder((await params).orden);
-  if (!order) notFound();
-  return <MaterialDetail order={order} />;
+export const dynamic = 'force-dynamic';
+
+export default async function MaterialOrderPage({
+  params,
+}: {
+  params: Promise<{ orden: string }>;
+}) {
+  const actor = await requireActorWithAmbito('interno');
+  const { orden } = await params;
+
+  let order: Awaited<ReturnType<typeof obtenerOrdenAutorizada>>;
+  let materiales: { id: string; nombre: string }[];
+  try {
+    order = await obtenerOrdenAutorizada(actor, orden);
+    const db = await readState();
+    materiales = db.materiales.map((m) => ({ id: m.id, nombre: m.nombre }));
+  } catch (error) {
+    if (error instanceof DomainError && error.status === 404) {
+      notFound();
+    }
+    throw error;
+  }
+
+  return <MaterialDetail order={order} materiales={materiales} />;
 }

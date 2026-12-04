@@ -21,6 +21,14 @@ export interface ResumenOperativo {
     inspeccionesPendientes: number;
     cargaProgramadaPct: number;
   };
+  piezasResumen: {
+    objetivo: number;
+    procesadas: number;
+    conformes: number;
+    liberadas: number;
+    recibidas: number;
+    entregadas: number;
+  };
   etapas: {
     id: string;
     nombre: string;
@@ -158,6 +166,32 @@ export async function obtenerResumenOperativo(
     .map((o) => toOrdenListadoItem(db, o));
 
   const visibleOrderIds = new Set(ordenesEnAmbito.map((o) => o.id));
+
+  // Métricas separadas HU19: procesadas desde saldo/última operación de cada orden (sin sumar pasos sucesivos)
+  const objetivoPiezas = ordenesEnAmbito.reduce((acc, o) => acc + o.cantidad, 0);
+  const procesadasPiezas = ordenesEnAmbito.reduce(
+    (acc, o) => acc + Math.max(0, o.cantidad - o.saldo),
+    0,
+  );
+  const conformesPiezas = ordenesEnAmbito.reduce((acc, o) => {
+    const inspConformes = db.inspecciones.filter(
+      (i) => i.ordenId === o.id && i.resultadoEfectivo === 'conforme',
+    );
+    return acc + (inspConformes.length > 0 ? Math.max(0, o.cantidad - o.saldo) : 0);
+  }, 0);
+  const entregadasPiezas = ordenesEnAmbito
+    .filter((o) => o.estado === 'entregada')
+    .reduce((acc, o) => acc + o.cantidad, 0);
+
+  const piezasResumen = {
+    objetivo: objetivoPiezas,
+    procesadas: procesadasPiezas,
+    conformes: conformesPiezas,
+    liberadas: conformesPiezas,
+    recibidas: entregadasPiezas,
+    entregadas: entregadasPiezas,
+  };
+
   const eventos: ResumenOperativo['eventos'] = [];
 
   for (const av of [...db.avances].sort((a, b) => b.fechaEjecucion.localeCompare(a.fechaEjecucion))) {
@@ -179,6 +213,7 @@ export async function obtenerResumenOperativo(
   return {
     filtros: { fecha, turnoId, prioridad },
     totalesPorEstado,
+    piezasResumen,
     etapas,
     ordenesPrioritarias,
     eventos,

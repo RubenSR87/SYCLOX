@@ -22,6 +22,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
+import { canAccessInternalHref } from '@/modules/identidad/session-port';
 import type { SesionPublica } from '@/server/auth/actor';
 import { Brand } from './brand';
 
@@ -79,17 +80,26 @@ export function WorkspaceShell({
   const [signingOut, setSigningOut] = useState(false);
 
   const portal = mode === 'portal';
-  const links = portal ? portalLinks : internalLinks;
+  const visibleInternalLinks = session
+    ? internalLinks.filter((item) => canAccessInternalHref(item.href, session.permisos))
+    : internalLinks;
+  const visibleFastInternalLinks = session
+    ? [modulesLink, homeLink, plantLink, qualityLink, materialsLink].filter((item) =>
+        canAccessInternalHref(item.href, session.permisos),
+      )
+    : [modulesLink, homeLink, plantLink, qualityLink, materialsLink];
+
+  const links = portal ? portalLinks : visibleInternalLinks;
   const home = portal ? '/portal' : '/modulos';
   const label = portal ? 'Portal cliente' : 'Centro de operaciones';
   const current = links.find((link) => isCurrent(pathname, link.href));
-  const fastLinks = portal ? portalLinks : [modulesLink, homeLink, plantLink, qualityLink, materialsLink];
+  const fastLinks = portal ? portalLinks : visibleFastInternalLinks;
   const menuOpen = openAt === pathname;
 
   const actorName = session?.usuario.nombre ?? (portal ? 'Cliente autorizado' : 'Personal interno');
   const scopeTag = portal
     ? session?.empresa?.nombre ?? 'Empresa cliente'
-    : 'Sesión activa';
+    : session?.usuario.nombre ?? 'Sesión activa';
   const initials = session ? getInitials(session.usuario.nombre) : portal ? 'CL' : 'HX';
 
   async function handleSignOut() {

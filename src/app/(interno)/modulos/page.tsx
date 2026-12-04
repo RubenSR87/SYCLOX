@@ -1,13 +1,25 @@
 import type { Metadata, Route } from 'next';
 import Link from 'next/link';
 import {
-  ArrowRight, Boxes, CalendarDays, ClipboardList, Factory, FileText,
-  FlaskConical, Gauge, Package, ShieldCheck, Wrench,
+  ArrowRight,
+  Boxes,
+  CalendarDays,
+  ClipboardList,
+  Factory,
+  FileText,
+  FlaskConical,
+  Gauge,
+  Package,
+  ShieldCheck,
+  Wrench,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { canAccessInternalHref } from '@/modules/identidad/session-port';
+import { requireActorWithAmbito } from '@/server/auth/guards';
 import styles from './modulos.module.css';
 
 export const metadata: Metadata = { title: 'Centro de módulos' };
+export const dynamic = 'force-dynamic';
 
 type Modulo = {
   nombre: string;
@@ -29,17 +41,26 @@ const modulos: readonly Modulo[] = [
   { nombre: 'Recorrido de producción', descripcion: 'De la referencia aceptada a la recepción interna', icono: FlaskConical, ruta: '/produccion/recorrido' },
 ];
 
-export default function ModulosPage() {
+export default async function ModulosPage() {
+  const actor = await requireActorWithAmbito('interno');
+  const visibles = modulos.filter((modulo) =>
+    canAccessInternalHref(modulo.ruta, actor.permisos),
+  );
+
   return (
     <section className={styles.portal} aria-labelledby="modulos-titulo">
       <header className={styles.header}>
         <h1 id="modulos-titulo">Centro de módulos</h1>
-        <p>Demostración con datos de ejemplo y acceso abierto.</p>
+        <p>
+          {actor.nombre} · Módulos habilitados según capacidades efectivas de la sesión ({visibles.length}).
+        </p>
       </header>
       <nav className={styles.grid} aria-label="Módulos de SYCLOX">
-        {modulos.map(({ nombre, descripcion, icono: Icono, ruta }) => (
+        {visibles.map(({ nombre, descripcion, icono: Icono, ruta }) => (
           <Link key={ruta} href={ruta} className={styles.card}>
-            <span className={styles.icono}><Icono size={24} aria-hidden="true" /></span>
+            <span className={styles.icono}>
+              <Icono size={24} aria-hidden="true" />
+            </span>
             <h2>{nombre}</h2>
             <p>{descripcion}</p>
             <ArrowRight className={styles.accion} size={18} aria-hidden="true" />

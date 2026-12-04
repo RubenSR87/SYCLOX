@@ -8,11 +8,13 @@ export const dynamic = 'force-dynamic';
 
 export default async function ProgressPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ orden: string }>;
+  searchParams: Promise<{ operacion?: string }>;
 }) {
   const actor = await requireInternalPageAccess('/produccion/[orden]/avances');
-  const { orden } = await params;
+  const [{ orden }, { operacion }] = await Promise.all([params, searchParams]);
 
   let data: Awaited<ReturnType<typeof obtenerResumenAvancesOrden>>;
   try {
@@ -31,6 +33,8 @@ export default async function ProgressPage({
       avances={data.avances}
       maquinas={data.maquinas}
       canAdjust={hasPermission(actor, 'produccion.avances.ajustar')}
+      initialOperacionId={operacion}
+      actorId={actor.usuarioId}
     />
   );
 }

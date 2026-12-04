@@ -109,7 +109,9 @@ export async function listarAsignacionesPlanta(
     .filter((op) => {
       if (op.operarioId !== actor.usuarioId) return false;
       const orden = db.ordenes.find((o) => o.id === op.ordenId);
-      if (!orden || !canAccessEmpresa(actor, orden.empresaId)) return false;
+      if (!orden || orden.estado === 'entregada' || !canAccessEmpresa(actor, orden.empresaId)) {
+        return false;
+      }
       if (fecha && op.fecha !== fecha) return false;
       if (turnoId && op.turnoId !== turnoId) return false;
       return true;
@@ -145,7 +147,13 @@ export async function listarAsignacionesPlanta(
         toleranciaReferencia: tolDim ? `${tolDim.valor} ${tolDim.unidad}` : 'Según plano vigente',
       };
     })
-    .sort((a, b) => a.fecha.localeCompare(b.fecha) || a.secuencia - b.secuencia);
+    .sort((a, b) => {
+      const activeDiff = (b.saldo > 0 ? 1 : 0) - (a.saldo > 0 ? 1 : 0);
+      if (activeDiff !== 0) return activeDiff;
+      const priorityDiff = (a.prioridad === 'alta' ? 0 : 1) - (b.prioridad === 'alta' ? 0 : 1);
+      if (priorityDiff !== 0) return priorityDiff;
+      return a.fecha.localeCompare(b.fecha) || a.secuencia - b.secuencia;
+    });
 
   return paginateSlice(items, pagination);
 }

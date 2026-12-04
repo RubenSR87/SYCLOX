@@ -6,8 +6,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Status, type Tone } from '@/ui/primitives';
 import {
+  computeEffectiveSeconds,
   createHttpExecutionPort,
   type EstadoOperacion,
+  type EventoOperacion,
   type TipoEventoOperacion,
 } from './execution-port';
 import type { AvanceVista } from './progress-service';
@@ -25,26 +27,45 @@ function clockTone(estado: EstadoOperacion): { label: string; tone: Tone } {
   }
 }
 
+function formatElapsedClock(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return hours > 0 ? `${hours}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
+}
+
 export function ProgressFormClient({
   operaciones,
   maquinas,
   avances,
   canAdjust,
+  initialOperacionId,
+  actorId,
 }: {
   operaciones: {
     id: string;
     secuencia: number;
     procesoNombre: string;
     maquinaId: string;
+    operarioId?: string;
+    operarioNombre?: string;
     saldo: number;
     cantidadObjetivo: number;
   }[];
   maquinas: { id: string; nombre: string }[];
   avances: AvanceVista[];
   canAdjust: boolean;
+  initialOperacionId?: string;
+  actorId?: string;
 }) {
   const router = useRouter();
-  const [operacionId, setOperacionId] = useState(operaciones[0]?.id ?? '');
+  const resolvedInitialOp =
+    (initialOperacionId ? operaciones.find((o) => o.id === initialOperacionId) : undefined) ??
+    operaciones.find((o) => o.saldo > 0) ??
+    operaciones[0];
+  const [operacionId, setOperacionId] = useState(resolvedInitialOp?.id ?? '');
   const selectedOp = operaciones.find((o) => o.id === operacionId) ?? operaciones[0];
 
   const executionPort = useMemo(() => createHttpExecutionPort(), []);
@@ -52,19 +73,44 @@ export function ProgressFormClient({
   const [clockState, setClockState] = useState<EstadoOperacion>('pendiente');
   const [clockVersion, setClockVersion] = useState(1);
   const [effectiveMin, setEffectiveMin] = useState(0);
+  const [clockEventos, setClockEventos] = useState<EventoOperacion[]>([]);
+  const [nowMs, setNowMs] = useState<number | null>(null);
+  const [clockError, setClockError] = useState<string | null>(null);
   const [clockFeedback, setClockFeedback] = useState<string | null>(null);
 
   useEffect(() => {
     if (!operacionId) return;
     let active = true;
     void executionPort.listarEventos(operacionId).then((result) => {
-      if (!active || !result.ok) return;
+      if (!active) return;
+      if (!result.ok) {
+        setClockError(result.detail);
+        return;
+      }
+      setClockError(null);
       setClockState(result.data.estado);
       setClockVersion(result.data.version);
       setEffectiveMin(result.data.tiempoEfectivoMin);
+      setClockEventos(result.data.eventos);
+      setNowMs(Date.now());
     }).catch(() => undefined);
     return () => { active = false; };
   }, [executionPort, operacionId]);
+
+  useEffect(() => {
+    if (clockState !== 'en_curso') return;
+    const timer = setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [clockState]);
+
+  const liveSeconds =
+    clockEventos.length > 0 && nowMs !== null
+      ? computeEffectiveSeconds(clockEventos, nowMs)
+      : effectiveMin * 60;
+  const isAssignedToAnotherOperator =
+    Boolean(actorId && selectedOp?.operarioId && selectedOp.operarioId !== actorId);
 
   const [maquinaId, setMaquinaId] = useState(selectedOp?.maquinaId ?? maquinas[0]?.id ?? '');
   const [cantidad, setCantidad] = useState('1');
@@ -82,6 +128,7 @@ export function ProgressFormClient({
   async function handleClockEvent(tipo: TipoEventoOperacion) {
     if (!operacionId) return;
     setSubmitting(true);
+    setClockError(null);
     setErrorMessage(null);
     setClockFeedback(null);
 
@@ -94,16 +141,19 @@ export function ProgressFormClient({
     setSubmitting(false);
 
     if (!result.ok) {
-      setErrorMessage(result.detail);
+      setClockError(result.detail);
       return;
     }
 
     setClockState(result.data.estado);
     setClockVersion(result.data.version);
     setEffectiveMin(result.data.tiempoEfectivoMin);
+    setClockEventos((prev) => [...prev, result.data.evento]);
+    setNowMs(Date.now());
     setClockFeedback(
       `Evento "${tipo}" registrado. Tiempo efectivo acumulado (sin pausas): ${result.data.tiempoEfectivoMin} min.`,
     );
+    router.refresh();
   }
 
   async function handleSubmitProgress(event: FormEvent<HTMLFormElement>) {
@@ -192,8 +242,21 @@ export function ProgressFormClient({
             <p className="small muted">
               Los eventos de inicio, pausa, reanudación y fin registran tiempo efectivo por separado del conteo de piezas.
             </p>
+            {selectedOp && (
+              <p className="small muted">
+                Operación activa: <strong className="code">Sec. {selectedOp.secuencia} · {selectedOp.procesoNombre}</strong>
+                {selectedOp.operarioNombre ? ` · Asignada a ${selectedOp.operarioNombre}` : ''}
+              </p>
+            )}
+            {isAssignedToAnotherOperator && (
+              <p className="small muted">
+                Solo el operario asignado ({selectedOp?.operarioNombre ?? selectedOp?.operarioId}) puede iniciar, pausar o finalizar este cronómetro.
+              </p>
+            )}
             <div className="actions">
-              <strong className="mono">Tiempo efectivo: {effectiveMin} min</strong>
+              <strong className="mono">
+                Cronómetro: {formatElapsedClock(liveSeconds)} ({effectiveMin} min efectivos)
+              </strong>
             </div>
             <div className="actions">
               <button
@@ -233,6 +296,11 @@ export function ProgressFormClient({
                 Finalizar
               </button>
             </div>
+            {clockError && (
+              <p className="access-error" role="alert">
+                {clockError}
+              </p>
+            )}
             {clockFeedback && (
               <p className="form-feedback" role="status">
                 {clockFeedback}

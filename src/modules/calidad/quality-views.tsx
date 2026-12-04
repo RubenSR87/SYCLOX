@@ -83,11 +83,18 @@ export async function QualityDetail({ order, actor }: { order: OrdenListadoItem;
         <ButtonLink href={'/produccion/' + order.numeroOrden} icon={ArrowLeft}>
           Volver a la orden
         </ButtonLink>
+        <ButtonLink
+          href={'/calidad/inspecciones/nueva?orden=' + encodeURIComponent(order.numeroOrden)}
+          icon={Plus}
+        >
+          Registrar inspección
+        </ButtonLink>
         <ButtonLink href={'/produccion/' + order.numeroOrden + '/recepcion'} variant="primary">
           Recepción interna
         </ButtonLink>
       </PageHeading>
       <QualityDetailClient
+        key={`${order.id}-${inspecciones.length}-${eventos.length}`}
         ordenId={order.id}
         numeroOrden={order.numeroOrden}
         componenteId={order.componenteId}
@@ -101,8 +108,17 @@ export async function QualityDetail({ order, actor }: { order: OrdenListadoItem;
 
 export function NewInspection({
   ordenes,
+  initialOrden,
 }: {
-  ordenes: { id: string; numeroOrden: string; componenteId: string; numeroParte: string }[];
+  ordenes: {
+    id: string;
+    numeroOrden: string;
+    componenteId: string;
+    numeroParte: string;
+    estado?: string;
+    completadas?: number;
+  }[];
+  initialOrden?: string;
 }) {
   return (
     <>
@@ -116,7 +132,7 @@ export function NewInspection({
       </PageHeading>
       <Panel title="Resultado y mediciones del lote" icon={ShieldCheck}>
         <div className="panel-body">
-          <NewInspectionFormClient ordenes={ordenes} />
+          <NewInspectionFormClient ordenes={ordenes} initialOrden={initialOrden} />
         </div>
       </Panel>
     </>

@@ -1,3 +1,5 @@
+import type { OrdenRecord, SycloxDatabase } from '@/server/db/types';
+
 type Evento = Readonly<{
   tipo: 'inicio' | 'pausa' | 'reanudacion' | 'finalizacion';
   minuto: number;
@@ -91,6 +93,7 @@ export function consultarRecorridoSintetico(caso: CasoDeProduccion = casoSinteti
   });
 
   return {
+    esSintetico: true as const,
     referencia: caso.referencia,
     orden: caso.orden,
     componente: caso.componente,
@@ -99,6 +102,94 @@ export function consultarRecorridoSintetico(caso: CasoDeProduccion = casoSinteti
     conformes: lotes.reduce((total, lote) => total + (lote.resultado === 'conforme' ? lote.inspeccionadas : 0), 0),
     liberadas: lotes.reduce((total, lote) => total + lote.liberadas, 0),
     recibidas: lotes.reduce((total, lote) => total + lote.recibidas, 0),
+    operaciones,
+    lotes,
+  };
+}
+
+function tiempoEfectivoFromEventos(
+  eventos: readonly { tipo: string; secuencia: number; ocurridoEn: string }[],
+): number {
+  let totalMs = 0;
+  let activeStartMs: number | null = null;
+  for (const ev of [...eventos].sort((a, b) => a.secuencia - b.secuencia)) {
+    const ts = new Date(ev.ocurridoEn).getTime();
+    if (ev.tipo === 'inicio' || ev.tipo === 'reanudacion') {
+      activeStartMs = ts;
+    } else if ((ev.tipo === 'pausa' || ev.tipo === 'finalizacion') && activeStartMs !== null) {
+      totalMs += Math.max(0, ts - activeStartMs);
+      activeStartMs = null;
+    }
+  }
+  return Math.round(totalMs / 60_000);
+}
+
+export function proyectarRecorridoOrden(db: SycloxDatabase, orden: OrdenRecord) {
+  const pedido = db.pedidosAceptados.find((p) => p.id === orden.pedidoId);
+  const comp = db.componentes.find((c) => c.id === orden.componenteId);
+
+  const opsOrden = db.operaciones
+    .filter((op) => op.ordenId === orden.id)
+    .sort((a, b) => a.secuencia - b.secuencia);
+
+  const operaciones = opsOrden.map((op) => {
+    const proc = db.procesos.find((p) => p.id === op.procesoId);
+    const maq = db.maquinas.find((m) => m.id === op.maquinaId);
+    const operario = db.usuarios.find((u) => u.id === op.operarioId);
+    const eventos = (db.eventosOperacion ?? []).filter((e) => e.operacionId === op.id);
+    const avances = db.avances.filter((a) => a.operacionId === op.id);
+    const duracionAvancesMin = avances.reduce((acc, a) => acc + a.duracionMinEfectiva, 0);
+    const relojMin = tiempoEfectivoFromEventos(eventos);
+
+    return {
+      id: op.id,
+      nombre: proc?.nombre ?? op.procesoId,
+      maquina: maq?.nombre ?? op.maquinaId,
+      responsable: operario?.nombre ?? op.operarioId,
+      procesadas: Math.max(0, op.cantidadObjetivo - op.saldo),
+      tiempoEfectivoMin: eventos.length > 0 ? relojMin : duracionAvancesMin,
+    };
+  });
+
+  const finalOp =
+    (orden.operacionFinalId
+      ? operaciones.find((op) => op.id === orden.operacionFinalId)
+      : undefined) ?? operaciones.at(-1);
+
+  const recepcionesOrden = (db.recepciones ?? []).filter((r) => r.ordenId === orden.id);
+  const liberacionesOrden = (db.liberaciones ?? []).filter((l) => l.ordenId === orden.id);
+  const lotes = db.inspecciones
+    .filter((insp) => insp.ordenId === orden.id)
+    .map((insp) => {
+      const codigo = insp.loteCodigo ?? insp.id;
+      const liberadas = liberacionesOrden
+        .filter((l) => l.inspeccionId === insp.id)
+        .reduce((acc, l) => acc + l.cantidad, 0);
+      const recibidas = recepcionesOrden
+        .filter((r) => r.loteCodigo === codigo)
+        .reduce((acc, r) => acc + r.cantidad, 0);
+      const conforme = insp.resultadoEfectivo === 'conforme';
+      return {
+        codigo,
+        inspeccionadas: insp.cantidadInspeccionada ?? 0,
+        resultado: (conforme ? 'conforme' : 'no_conforme') as 'conforme' | 'no_conforme',
+        liberadas,
+        recibidas,
+        disponibles: conforme ? Math.max(0, liberadas - recibidas) : 0,
+      };
+    });
+
+  return {
+    esSintetico: false as const,
+    referencia: pedido?.referencia ?? orden.pedidoId,
+    orden: orden.numeroOrden,
+    componente: comp?.numeroParte ?? orden.componenteId,
+    estado: orden.estado,
+    objetivo: orden.cantidad,
+    procesadas: finalOp ? finalOp.procesadas : Math.max(0, orden.cantidad - orden.saldo),
+    conformes: lotes.reduce((acc, lote) => acc + (lote.resultado === 'conforme' ? lote.inspeccionadas : 0), 0),
+    liberadas: liberacionesOrden.reduce((acc, l) => acc + l.cantidad, 0),
+    recibidas: recepcionesOrden.reduce((acc, r) => acc + r.cantidad, 0),
     operaciones,
     lotes,
   };

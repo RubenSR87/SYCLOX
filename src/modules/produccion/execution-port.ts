@@ -73,7 +73,7 @@ export interface ExecutionPort {
   >;
 }
 
-export function computeEffectiveMinutes(
+function computeEffectiveMs(
   eventos: readonly EventoOperacion[],
   nowMs?: number,
 ): number {
@@ -91,7 +91,21 @@ export function computeEffectiveMinutes(
   if (activeStartMs !== null && nowMs !== undefined) {
     totalMs += Math.max(0, nowMs - activeStartMs);
   }
-  return Math.round(totalMs / 60_000);
+  return totalMs;
+}
+
+export function computeEffectiveSeconds(
+  eventos: readonly EventoOperacion[],
+  nowMs?: number,
+): number {
+  return Math.max(0, Math.floor(computeEffectiveMs(eventos, nowMs) / 1000));
+}
+
+export function computeEffectiveMinutes(
+  eventos: readonly EventoOperacion[],
+  nowMs?: number,
+): number {
+  return Math.round(computeEffectiveMs(eventos, nowMs) / 60_000);
 }
 
 export function createSyntheticExecutionPort(options?: {

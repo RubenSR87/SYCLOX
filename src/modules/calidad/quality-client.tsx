@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, Check, Plus, ShieldCheck } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Callout, DataCells, Status, type Tone } from '@/ui/primitives';
 import {
@@ -47,14 +47,27 @@ export function QualityDetailClient({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  async function reloadQualityState() {
+  const reloadQualityState = useCallback(async () => {
     const [inspRes, trazRes] = await Promise.all([
       qualityPort.listarInspecciones({ ordenId }),
       qualityPort.consultarTrazabilidad({ ordenId }),
     ]);
     if (inspRes.ok) setInspecciones(inspRes.data);
     if (trazRes.ok) setEventos(trazRes.data);
-  }
+  }, [ordenId, qualityPort]);
+
+  useEffect(() => {
+    let active = true;
+    void Promise.all([
+      qualityPort.listarInspecciones({ ordenId }),
+      qualityPort.consultarTrazabilidad({ ordenId }),
+    ]).then(([inspRes, trazRes]) => {
+      if (!active) return;
+      if (inspRes.ok) setInspecciones(inspRes.data);
+      if (trazRes.ok) setEventos(trazRes.data);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [ordenId, qualityPort]);
 
   async function handleRegularize(insp: InspeccionVista) {
     setBusy(true);
@@ -277,13 +290,33 @@ export function QualityDetailClient({
 
 export function NewInspectionFormClient({
   ordenes,
+  initialOrden,
 }: {
-  ordenes: { id: string; numeroOrden: string; componenteId: string; numeroParte: string }[];
+  ordenes: {
+    id: string;
+    numeroOrden: string;
+    componenteId: string;
+    numeroParte: string;
+    estado?: string;
+    completadas?: number;
+  }[];
+  initialOrden?: string;
 }) {
   const router = useRouter();
   const qualityPort = useMemo(() => createHttpQualityPort(), []);
 
-  const [ordenId, setOrdenId] = useState(ordenes[0]?.id ?? '');
+  const defaultOrder =
+    (initialOrden
+      ? ordenes.find(
+          (o) =>
+            o.id === initialOrden ||
+            o.numeroOrden.toUpperCase() === initialOrden.trim().toUpperCase(),
+        )
+      : undefined) ??
+    ordenes.find((o) => o.estado === 'pendiente_calidad') ??
+    ordenes[0];
+
+  const [ordenId, setOrdenId] = useState(defaultOrder?.id ?? '');
   const selectedOrder = ordenes.find((o) => o.id === ordenId) ?? ordenes[0];
   const [loteCodigo, setLoteCodigo] = useState('LOTE-01');
   const [cantidadInspeccionada, setCantidadInspeccionada] = useState('40');
@@ -365,6 +398,7 @@ export function NewInspectionFormClient({
             {ordenes.map((o) => (
               <option key={o.id} value={o.id}>
                 {o.numeroOrden} · {o.numeroParte}
+                {o.estado ? ` (${o.estado})` : ''}
               </option>
             ))}
           </select>

@@ -232,7 +232,12 @@ export function PlantView({
                 </strong>
                 <Progress label="Piezas procesadas en la operación" value={percent} />
                 <ButtonLink
-                  href={'/produccion/' + main.numeroOrden + '/avances'}
+                  href={
+                    '/produccion/' +
+                    main.numeroOrden +
+                    '/avances?operacion=' +
+                    encodeURIComponent(main.operacionId)
+                  }
                   variant="primary"
                   icon={Plus}
                   className="plant-action"
@@ -252,11 +257,16 @@ export function PlantView({
                           {item.numeroOrden} · Sec. {item.secuencia}
                         </strong>
                         <p>
-                          {item.operacionNombre} · {item.maquinaNombre} · Saldo {item.saldo} uds.
+                          {item.operacionNombre} · {item.maquinaNombre} · Prioridad {item.prioridad} · Saldo {item.saldo} uds.
                         </p>
                       </div>
                       <RowLink
-                        href={'/produccion/' + item.numeroOrden + '/avances'}
+                        href={
+                          '/produccion/' +
+                          item.numeroOrden +
+                          '/avances?operacion=' +
+                          encodeURIComponent(item.operacionId)
+                        }
                         label={'Registrar avance en ' + item.numeroOrden}
                       />
                     </li>
@@ -303,6 +313,8 @@ export function ProgressView({
   avances,
   maquinas,
   canAdjust,
+  initialOperacionId,
+  actorId,
 }: {
   orden: OrdenListadoItem;
   operaciones: {
@@ -310,12 +322,16 @@ export function ProgressView({
     secuencia: number;
     procesoNombre: string;
     maquinaId: string;
+    operarioId?: string;
+    operarioNombre?: string;
     saldo: number;
     cantidadObjetivo: number;
   }[];
   avances: AvanceVista[];
   maquinas: { id: string; nombre: string }[];
   canAdjust: boolean;
+  initialOperacionId?: string;
+  actorId?: string;
 }) {
   return (
     <>
@@ -333,6 +349,8 @@ export function ProgressView({
         maquinas={maquinas}
         avances={avances}
         canAdjust={canAdjust}
+        initialOperacionId={initialOperacionId}
+        actorId={actorId}
       />
     </>
   );

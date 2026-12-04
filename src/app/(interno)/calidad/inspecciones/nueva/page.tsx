@@ -4,16 +4,35 @@ import { requireInternalPageAccess } from '@/server/auth/guards';
 
 export const dynamic = 'force-dynamic';
 
-export default async function NewInspectionPage() {
+export default async function NewInspectionPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ orden?: string }>;
+}) {
   const actor = await requireInternalPageAccess('/calidad/inspecciones/nueva');
-  const res = await listarOrdenes(actor, {}, { pagina: 1, limite: 50 });
+  const [{ orden }, res] = await Promise.all([
+    searchParams,
+    listarOrdenes(actor, {}, { pagina: 1, limite: 50 }),
+  ]);
+
+  const sorted = [...res.items].sort((a, b) => {
+    const rank = (estado: string) =>
+      estado === 'pendiente_calidad' ? 0 : estado === 'en_produccion' ? 1 : estado === 'entregada' ? 3 : 2;
+    const diff = rank(a.estado) - rank(b.estado);
+    if (diff !== 0) return diff;
+    return (a.prioridad === 'alta' ? 0 : 1) - (b.prioridad === 'alta' ? 0 : 1);
+  });
+
   return (
     <NewInspection
-      ordenes={res.items.map((o) => ({
+      initialOrden={orden}
+      ordenes={sorted.map((o) => ({
         id: o.id,
         numeroOrden: o.numeroOrden,
         componenteId: o.componenteId,
         numeroParte: o.numeroParte,
+        estado: o.estado,
+        completadas: o.completadas,
       }))}
     />
   );

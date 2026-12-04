@@ -1,137 +1,51 @@
+import type { Metadata, Route } from 'next';
+import Link from 'next/link';
+import {
+  ArrowRight, Boxes, CalendarDays, ClipboardList, Factory, FileText,
+  FlaskConical, Gauge, Package, ShieldCheck, Wrench,
+} from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
+import styles from './modulos.module.css';
 
-import Link from "next/link";
-import type { Route } from "next";
-import styles from "./modulos.module.css";
+export const metadata: Metadata = { title: 'Centro de módulos' };
 
 type Modulo = {
   nombre: string;
   descripcion: string;
-  codigo: string;
-  ruta?: Route;
+  icono: LucideIcon;
+  ruta: Route;
 };
 
-const modulos: Modulo[] = [
-  {
-    nombre: "Planeamiento",
-    descripcion: "Programación y asignación de trabajos",
-    codigo: "PL",
-  },
-  {
-    nombre: "Producción",
-    descripcion: "Órdenes, operaciones y avances",
-    codigo: "PR",
-    ruta: "/produccion",
-  },
-  {
-    nombre: "Preparación técnica",
-    descripcion: "Planos y documentos de fabricación",
-    codigo: "PT",
-  },
-  {
-    nombre: "Catálogo técnico",
-    descripcion: "Componentes e historial",
-    codigo: "CT",
-    ruta: "/catalogo",
-  },
-  {
-    nombre: "Calidad",
-    descripcion: "Inspecciones y conformidad",
-    codigo: "CA",
-    ruta: "/calidad",
-  },
-  {
-    nombre: "Materiales",
-    descripcion: "Necesidades y consumos",
-    codigo: "MA",
-    ruta: "/materiales",
-  },
-  {
-    nombre: "Comercial",
-    descripcion: "Cotizaciones y solicitudes",
-    codigo: "CO",
-    ruta: "/comercial",
-  },
-  {
-    nombre: "Administración",
-    descripcion: "Procesos administrativos",
-    codigo: "AD",
-    ruta: "/administracion",
-  },
-  {
-    nombre: "Gerencia",
-    descripcion: "Supervisión de operaciones",
-    codigo: "GE",
-  },
+const modulos: readonly Modulo[] = [
+  { nombre: 'Planeamiento', descripcion: 'Órdenes y programación de trabajos', icono: CalendarDays, ruta: '/produccion' },
+  { nombre: 'Producción', descripcion: 'Asignaciones y avances de planta', icono: Factory, ruta: '/produccion/planta' },
+  { nombre: 'Preparación técnica', descripcion: 'Componentes, planos e historial', icono: Boxes, ruta: '/catalogo' },
+  { nombre: 'Calidad', descripcion: 'Inspecciones y conformidad', icono: ShieldCheck, ruta: '/calidad' },
+  { nombre: 'Materiales', descripcion: 'Consumos por orden', icono: Package, ruta: '/materiales' },
+  { nombre: 'Gerencia', descripcion: 'Supervisión de operaciones', icono: Gauge, ruta: '/inicio' },
+  { nombre: 'Comercial', descripcion: 'Cotizaciones y solicitudes', icono: FileText, ruta: '/comercial' },
+  { nombre: 'Posventa', descripcion: 'Reportes y evaluaciones', icono: Wrench, ruta: '/posventa' },
+  { nombre: 'Administración', descripcion: 'Vistas de cuentas y perfiles', icono: ClipboardList, ruta: '/administracion' },
+  { nombre: 'Recorrido de producción', descripcion: 'De la referencia aceptada a la recepción interna', icono: FlaskConical, ruta: '/produccion/recorrido' },
 ];
 
 export default function ModulosPage() {
   return (
-    <main className={styles.portal}>
+    <section className={styles.portal} aria-labelledby="modulos-titulo">
       <header className={styles.header}>
-        <div>
-          <span className={styles.eyebrow}>
-            SYCLOX · HANEX S.A.C.
-          </span>
-
-          <h1>Centro de módulos</h1>
-
-          <p>
-            Selecciona el área de trabajo que deseas consultar.
-          </p>
-        </div>
-
-        <span className={styles.demo}>
-          Demostración
-        </span>
+        <h1 id="modulos-titulo">Centro de módulos</h1>
+        <p>Demostración con datos de ejemplo y acceso abierto.</p>
       </header>
-
-      <div className={styles.grid}>
-        {modulos.map((modulo) => {
-          const contenido = (
-            <>
-              <span className={styles.icono}>
-                {modulo.codigo}
-              </span>
-
-              <h2>{modulo.nombre}</h2>
-
-              <p>{modulo.descripcion}</p>
-
-              <span className={styles.accion}>
-                {modulo.ruta
-                  ? "Abrir módulo →"
-                  : "En preparación"}
-              </span>
-            </>
-          );
-
-          if (!modulo.ruta) {
-            return (
-              <article
-                key={modulo.codigo}
-                className={`${styles.card} ${styles.pendiente}`}
-              >
-                {contenido}
-              </article>
-            );
-          }
-
-          return (
-            <Link
-              key={modulo.codigo}
-              href={modulo.ruta}
-              className={styles.card}
-            >
-              {contenido}
-            </Link>
-          );
-        })}
-      </div>
-
-      <footer className={styles.footer}>
-        Los datos y permisos de esta pantalla son
-        demostrativos.
-      </footer>
-    </main>
+      <nav className={styles.grid} aria-label="Módulos de SYCLOX">
+        {modulos.map(({ nombre, descripcion, icono: Icono, ruta }) => (
+          <Link key={ruta} href={ruta} className={styles.card}>
+            <span className={styles.icono}><Icono size={24} aria-hidden="true" /></span>
+            <h2>{nombre}</h2>
+            <p>{descripcion}</p>
+            <ArrowRight className={styles.accion} size={18} aria-hidden="true" />
+          </Link>
+        ))}
+      </nav>
+    </section>
   );
 }

@@ -16,8 +16,8 @@ Fuente visual y de imágenes ilustrativas [HANEX en Stitch](https://stitch.withg
 
 | Código | Historia | Ruta o área | Avance de base |
 | --- | --- | --- | --- |
-| A01 | HU13 | `/acceso` · `/recuperar-acceso` | Formulario, visibilidad de contraseña y recuperación simulada. |
-| A02 | HU13 | `/acceso?estado=vencida` · `/acceso?estado=sin-acceso` | Mensajes de sesión vencida y acceso no disponible. |
+| A01 | HU13, HU16 | `/acceso` · `/recuperar-acceso` | Formulario, visibilidad de contraseña y recuperación simulada. |
+| A02 | HU13, HU16 | `/acceso?estado=vencida` · `/acceso?estado=sin-acceso` | Mensajes de sesión vencida y acceso no disponible. |
 | I01 | Transversal | `/inicio` | Dashboard de Stitch, filtro de prioridades y enlaces. |
 | C01 | HU02 | `/catalogo` | Consulta de muestra con búsqueda y filtros. |
 | C02 | HU01 | `/catalogo/nuevo` · `/catalogo/[parte]/editar` | Alta y edición visual del componente. |
@@ -51,6 +51,17 @@ Fuente visual y de imágenes ilustrativas [HANEX en Stitch](https://stitch.withg
 | S04 | HU12 | `/posventa/[reporte]` | Captura visual de recomendación; historial de evaluaciones pendiente. |
 
 La ruta `/administracion` muestra los ámbitos de acceso como referencia para la matriz del Sprint 1.
+
+## Navegación y alcance del MVP
+
+| Vista | HU | Ruta | Estado |
+| --- | --- | --- | --- |
+| Centro de módulos | HU16 | `/modulos` | Navegación de demostración. Permisos efectivos previstos en A1-01. |
+| Supervisión | HU19 | `/inicio` | Dashboard de muestra. Consulta operativa prevista en A4-01. |
+| Recorrido sintético | HU04–HU07, HU17, HU19 | `/produccion/recorrido` | Proyección de solo lectura de un caso compartido. |
+| Recepción interna | HU17 | futura `/produccion/[orden]/recepcion` | Pendiente de A3-01 y B3-01. |
+
+Comercial, Posventa y Portal cliente conservan sus demostraciones. El [backlog](product-backlog.md) describe prioridades y dependencias.
 
 ## Portal cliente
 

@@ -1,7 +1,7 @@
 'use client';
 
 import {
-  ArrowRightLeft, Boxes, ClipboardList, Factory, FileText, Gauge, LayoutDashboard, ListChecks,
+  ArrowRightLeft, Boxes, ClipboardList, Factory, FileText, Gauge, LayoutDashboard, LayoutGrid, ListChecks,
   LogOut, Menu, Package, PanelsTopLeft, ShieldCheck, Truck, Wrench,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -10,13 +10,20 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Brand } from './brand';
 
+const modulesLink = { href: '/modulos', label: 'Módulos', icon: LayoutGrid } as const;
+const homeLink = { href: '/inicio', label: 'Inicio', icon: LayoutDashboard } as const;
+const qualityLink = { href: '/calidad', label: 'Calidad', icon: ShieldCheck } as const;
+const materialsLink = { href: '/materiales', label: 'Materiales', icon: Package } as const;
+const plantLink = { href: '/produccion/planta', label: 'Planta', icon: Factory } as const;
+
 const internalLinks = [
-  { href: '/inicio', label: 'Inicio', icon: LayoutDashboard },
+  modulesLink,
+  homeLink,
   { href: '/catalogo', label: 'Catálogo', short: 'Piezas', icon: Boxes },
   { href: '/comercial', label: 'Comercial', short: 'Cotizar', icon: FileText },
   { href: '/produccion', label: 'Producción', short: 'Planta', icon: Factory },
-  { href: '/calidad', label: 'Calidad', icon: ShieldCheck },
-  { href: '/materiales', label: 'Materiales', icon: Package },
+  qualityLink,
+  materialsLink,
   { href: '/posventa', label: 'Posventa', icon: Wrench },
   { href: '/administracion', label: 'Administración', icon: ListChecks },
 ] as const;
@@ -29,7 +36,7 @@ const portalLinks = [
   { href: '/portal/reportes', label: 'Reportes', icon: Wrench },
 ] as const;
 
-type NavItem = (typeof internalLinks)[number] | (typeof portalLinks)[number];
+type NavItem = (typeof internalLinks)[number] | (typeof portalLinks)[number] | typeof plantLink;
 
 function isCurrent(pathname: string, href: string) {
   return pathname === href || (href !== '/portal' && pathname.startsWith(href + '/'));
@@ -40,20 +47,19 @@ export function WorkspaceShell({ mode, children }: { mode: 'internal' | 'portal'
   const [openAt, setOpenAt] = useState<string | null>(null);
   const portal = mode === 'portal';
   const links = portal ? portalLinks : internalLinks;
-  const home = portal ? '/portal' : '/inicio';
+  const home = portal ? '/portal' : '/modulos';
   const label = portal ? 'Portal cliente' : 'Centro de operaciones';
   const current = links.find((link) => isCurrent(pathname, link.href));
   const fastLinks = portal ? portalLinks : [
-    internalLinks[0], internalLinks[3], internalLinks[1], internalLinks[2], internalLinks[4],
+    modulesLink, homeLink, plantLink, qualityLink, materialsLink,
   ];
   const menuOpen = openAt === pathname;
 
   function navLink(item: NavItem, compact = false) {
     const Icon = item.icon;
     const active = isCurrent(pathname, item.href);
-    const href = compact && item.href === '/produccion' ? '/produccion/planta' : item.href;
     return (
-      <Link href={href} key={item.href} className="nav-link" data-active={active} aria-current={active ? 'page' : undefined}
+      <Link href={item.href} key={item.href} className="nav-link" data-active={active} aria-current={pathname === item.href ? 'page' : undefined}
         onClick={() => setOpenAt(null)}>
         <Icon size={20} aria-hidden="true" />
         <span>{compact && 'short' in item ? item.short : item.label}</span>
@@ -70,7 +76,7 @@ export function WorkspaceShell({ mode, children }: { mode: 'internal' | 'portal'
           {links.map((item) => navLink(item))}
         </nav>
         <div className="sidebar-foot">
-          <Link href={portal ? '/inicio' : '/portal'} className="sidebar-link">
+          <Link href={portal ? '/modulos' : '/portal'} className="sidebar-link">
             <ArrowRightLeft size={17} aria-hidden="true" />{portal ? 'Vista interna' : 'Vista del cliente'}
           </Link>
           <Link href="/acceso" className="sidebar-link"><LogOut size={17} aria-hidden="true" />Salir de la demo</Link>
@@ -97,7 +103,7 @@ export function WorkspaceShell({ mode, children }: { mode: 'internal' | 'portal'
           <nav id="mobile-sections" className="mobile-menu" aria-label="Todas las secciones"
             onKeyDown={(event) => { if (event.key === 'Escape') setOpenAt(null); }}>
             {links.map((item) => navLink(item))}
-            <Link className="nav-link" href={portal ? '/inicio' : '/portal'}>
+            <Link className="nav-link" href={portal ? '/modulos' : '/portal'}>
               <ArrowRightLeft size={20} aria-hidden="true" />{portal ? 'Vista interna' : 'Vista del cliente'}
             </Link>
             <Link className="nav-link" href="/acceso"><LogOut size={20} aria-hidden="true" />Salir de la demo</Link>

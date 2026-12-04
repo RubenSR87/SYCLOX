@@ -1,43 +1,39 @@
 # SYCLOX
 
-Base de la plataforma de gestión industrial de HANEX. Contiene el diseño de Stitch adaptado a Next.js y vistas navegables de todos los módulos previstos. La demostración usa datos de ejemplo y simula las operaciones de escritura.
+Plataforma modular de gestión empresarial e industrial en desarrollo para HANEX S.A.C. El MVP prioriza el seguimiento interno de fabricación desde una referencia comercial aceptada hasta la recepción de piezas liberadas.
 
 ## Desarrollo local
 
-Se recomienda Node.js 24 con npm. Instala las dependencias desde la raíz del repositorio y abre la aplicación.
+Node.js 24 recomendado. Los motores admitidos se declaran en `package.json`.
 
 ```powershell
 npm ci
 npm run dev
 ```
 
-Abre [SYCLOX en local](http://localhost:3000) y selecciona **Vista interna** o **Portal cliente**. La pantalla de acceso permite revisar sus estados visuales. Las vistas de demostración se abren sin cuenta.
+Abre [SYCLOX en local](http://localhost:3000). El acceso de demostración dirige al centro de módulos o al portal cliente. Los formularios y cifras de muestra carecen de persistencia y las vistas se abren sin cuenta.
 
-| Recorrido de ejemplo | Ruta |
+| Recorrido | Ruta |
 | --- | --- |
+| Centro de módulos | `/modulos` |
 | Dashboard de producción | `/inicio` |
-| Catálogo y ficha técnica de Stitch | `/catalogo` → `/catalogo/NP-2048` |
+| Recorrido sintético de solo lectura | `/produccion/recorrido` |
+| Órdenes y programación de muestra | `/produccion` → `/produccion/OP-1054/programacion` |
+| Catálogo y ficha técnica | `/catalogo` → `/catalogo/NP-2048` |
 | Cotizador de Stitch | `/comercial/cotizaciones/COT-2026-0440` |
-| Órdenes, programación y trabajo de planta | `/produccion` → `/produccion/OP-1054` → `/produccion/OP-1054/programacion` |
 | Calidad, materiales y posventa | `/calidad` · `/materiales` · `/posventa` |
-| Solicitudes, cotizaciones publicadas, pedidos y reportes | `/portal` |
+| Portal cliente de muestra | `/portal` |
+
+El recorrido sintético muestra una orden de 50 piezas, dos operaciones y una pausa excluida del tiempo efectivo. El caso produce 50 piezas, libera 40, recibe 20 y bloquea un lote de 10. Los datos viven en el módulo de producción. El primer sprint conectará órdenes a identidad y persistencia local de desarrollo.
 
 ## Implementación por entregas
 
-```text
-src/app/          Rutas y layouts de acceso, operación interna y portal cliente
-src/modules/      Vistas y datos de ejemplo organizados por módulo de negocio
-src/ui/           Navegación, componentes visuales y formularios compartidos
-public/media/     Imágenes ilustrativas de Stitch disponibles en local
-arquitectura/     Planes maestros, contrato HTTP, reglas y mapa de vistas
-```
+- [Plan maestro y decisiones pendientes](arquitectura/plan-implementacion.md)
+- [Fichas de A](arquitectura/plan-desarrollador-a.md) y [fichas de B](arquitectura/plan-desarrollador-b.md)
+- [Product Backlog](arquitectura/product-backlog.md) y [matriz provisional](arquitectura/roles-y-permisos.md)
+- [Modelo de dominio](arquitectura/modelo-y-contratos.md) y [contrato HTTP](arquitectura/api-v1.md)
+- [Mapa de vistas](arquitectura/mapa-vistas.md) y [procesos e integraciones](arquitectura/procesos-e-integraciones.md)
 
-Para implementar un módulo, asigna al agente el ID de una ficha y el plan de su desarrollador. La ficha indica archivos, dependencias, rutas y pruebas. El repositorio contiene el contexto de negocio y las pantallas que necesita.
+`src/app` contiene rutas y layouts. `src/modules` agrupa las vistas y el código de negocio por dominio. `src/ui` contiene navegación y componentes comunes. `public/media` conserva ilustraciones de Stitch.
 
-- [Plan maestro de implementación y primera asignación](arquitectura/plan-implementacion.md)
-- [Plan maestro del Desarrollador A](arquitectura/plan-desarrollador-a.md) y [plan maestro del Desarrollador B](arquitectura/plan-desarrollador-b.md)
-- [Contrato de API por entrega](arquitectura/api-v1.md)
-- [Modelo de dominio, reglas y datos de prueba](arquitectura/modelo-y-contratos.md)
-- [Mapa de vistas y rutas](arquitectura/mapa-vistas.md)
-
-Verifica los cambios de cada rama con `npm run lint`, `npm run typecheck` y `npm run build`. El script de tipos genera los contratos de rutas antes de ejecutar TypeScript.
+Verifica con `npm run lint`, `npm run typecheck`, `npm run build` y `git diff --check`. El script de tipos genera los contratos de rutas antes de ejecutar TypeScript.

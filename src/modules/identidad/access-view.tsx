@@ -27,9 +27,9 @@ export function AccessView({ mode = 'login', status }: { mode?: 'login' | 'recov
           <div><p className="eyebrow">Plataforma de gestión industrial</p><h2>Terminal de planta</h2></div>
         </div>
         <div className="panel access-card">
-          <p className="eyebrow"><ShieldCheck size={13} aria-hidden="true" /> Acceso autorizado</p>
+          <p className="eyebrow"><ShieldCheck size={13} aria-hidden="true" /> Demostración de acceso</p>
           <h1>{recovery ? 'Recuperar acceso' : 'Iniciar sesión'}</h1>
-          <p className="muted">{recovery ? 'Ingresa el correo asociado a tu cuenta HANEX.' : 'Usa el correo y la contraseña de tu cuenta HANEX.'}</p>
+          <p className="muted">{recovery ? 'Usa un correo de ejemplo.' : 'Usa datos de ejemplo para probar el formulario.'}</p>
           {status && <p className="access-error" role="status">{status === 'vencida'
             ? 'La sesión de ejemplo venció. Ingresa de nuevo para continuar.'
             : 'Acceso no disponible. Ingresa con una cuenta autorizada.'}</p>}
@@ -42,7 +42,7 @@ export function AccessView({ mode = 'login', status }: { mode?: 'login' | 'recov
               <div className="field">
                 <label htmlFor="contrasena">Contraseña</label>
                 <div className="password-box">
-                  <input id="contrasena" type={showPassword ? 'text' : 'password'} autoComplete="current-password" required />
+                  <input id="contrasena" type={showPassword ? 'text' : 'password'} autoComplete="off" required />
                   <button className="icon-button" type="button" aria-pressed={showPassword}
                     aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
                     onClick={() => setShowPassword(!showPassword)}>
@@ -70,7 +70,7 @@ export function AccessView({ mode = 'login', status }: { mode?: 'login' | 'recov
             <strong>Explorar la demostración</strong>
             <p className="muted small">Las vistas contienen datos de ejemplo y se abren sin cuenta.</p>
             <div className="actions">
-              <Link className="button button--dark" href="/inicio"><Factory size={17} aria-hidden="true" />Vista interna</Link>
+              <Link className="button button--dark" href="/modulos"><Factory size={17} aria-hidden="true" />Vista interna</Link>
               <Link className="button button--secondary" href="/portal"><Truck size={17} aria-hidden="true" />Portal cliente</Link>
             </div>
           </div>

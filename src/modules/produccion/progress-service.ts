@@ -16,7 +16,19 @@ import type {
 import { hashPayload, runIdempotentTransaction } from '@/server/http/idempotency';
 import { DomainError, type FieldError } from '@/server/http/problem';
 import { paginateSlice, type PaginationMeta, type PaginationParams } from '@/server/http/response';
-import { toOrdenListadoItem, type OrdenListadoItem } from './orders-service';
+import { requireScopedOrder, toOrdenListadoItem, type OrdenListadoItem } from './orders-service';
+
+function requireAssignedOperation(db: SycloxDatabase, actor: Actor, id: string) {
+  const operation = db.operaciones.find((row) => row.id === id);
+  if (!operation) {
+    throw new DomainError({ status: 404, code: 'RECURSO_NO_DISPONIBLE', detail: 'La operación indicada no existe.' });
+  }
+  const order = requireScopedOrder(db, actor, operation.ordenId);
+  if (operation.operarioId !== actor.usuarioId) {
+    throw new DomainError({ status: 403, code: 'ACCESO_DENEGADO', detail: 'Esta operación está asignada a otro operario.' });
+  }
+  return { operation, order };
+}
 
 export interface AsignacionPlantaItem {
   operacionId: string;
@@ -69,7 +81,8 @@ function recalculateOperacionAndOrder(db: SycloxDatabase, orden: OrdenRecord, op
   }
 
   if (orden.estado !== 'entregada') {
-    if (finalOp && finalOp.saldo === 0 && anyProgress) {
+    const lastClockEvent = finalOp && (db.eventosOperacion ?? []).findLast((event) => event.operacionId === finalOp.id);
+    if (finalOp && finalOp.saldo === 0 && anyProgress && (!lastClockEvent || lastClockEvent.tipo === 'finalizacion')) {
       orden.estado = 'pendiente_calidad';
     } else if (anyProgress) {
       orden.estado = 'en_produccion';
@@ -262,33 +275,9 @@ export async function registrarAvance(
     resourceKey: `/api/v1/operaciones/${operacionId}/avances`,
     idempotencyKey,
     payloadHash: hashPayload({ maquinaId, cantidad, duracionMin, fechaEjecucion, nota }),
+    authorize: (db) => { requireAssignedOperation(db, actor, operacionId); },
     execute: (db) => {
-      const op = db.operaciones.find((item) => item.id === operacionId);
-      if (!op) {
-        throw new DomainError({
-          status: 404,
-          code: 'RECURSO_NO_DISPONIBLE',
-          detail: 'La operación indicada no existe.',
-        });
-      }
-
-      const orden = db.ordenes.find((o) => o.id === op.ordenId);
-      if (!orden) {
-        throw new DomainError({
-          status: 404,
-          code: 'RECURSO_NO_DISPONIBLE',
-          detail: 'La orden asociada no existe.',
-        });
-      }
-      assertEmpresaScope(actor, orden.empresaId);
-
-      if (op.operarioId !== actor.usuarioId) {
-        throw new DomainError({
-          status: 403,
-          code: 'ACCESO_DENEGADO',
-          detail: 'Esta operación está asignada a otro operario.',
-        });
-      }
+      const { operation: op, order: orden } = requireAssignedOperation(db, actor, operacionId);
 
       if (!db.maquinas.some((m) => m.id === maquinaId)) {
         throw new DomainError({
@@ -299,7 +288,9 @@ export async function registrarAvance(
         });
       }
 
-      if (orden.estado === 'entregada' || orden.estado === 'pendiente') {
+      const lastEvent = (db.eventosOperacion ?? []).findLast((event) => event.operacionId === op.id);
+      if (orden.estado === 'entregada' || orden.estado === 'pendiente' ||
+          lastEvent?.tipo === 'pausa' || lastEvent?.tipo === 'finalizacion') {
         throw new DomainError({
           status: 409,
           code: 'ESTADO_NO_PERMITE',
@@ -307,7 +298,10 @@ export async function registrarAvance(
         });
       }
 
-      if (cantidad > op.saldo) {
+      const predecessor = db.operaciones.filter((row) => row.ordenId === orden.id && row.secuencia < op.secuencia)
+        .sort((a, b) => b.secuencia - a.secuencia)[0];
+      if (cantidad > op.saldo || (predecessor &&
+          op.cantidadObjetivo - op.saldo + cantidad > predecessor.cantidadObjetivo - predecessor.saldo)) {
         throw new DomainError({
           status: 409,
           code: 'SALDO_INSUFICIENTE',
@@ -420,6 +414,13 @@ export async function ajustarAvance(
       motivo,
       versionEsperada,
     }),
+    authorize: (db) => {
+      const advance = db.avances.find((item) => item.id === avanceId);
+      if (!advance) {
+        throw new DomainError({ status: 404, code: 'RECURSO_NO_DISPONIBLE', detail: 'El avance solicitado no existe.' });
+      }
+      requireScopedOrder(db, actor, advance.ordenId);
+    },
     execute: (db) => {
       const avance = db.avances.find((a) => a.id === avanceId);
       if (!avance) {
@@ -441,11 +442,13 @@ export async function ajustarAvance(
       }
       assertEmpresaScope(actor, orden.empresaId);
 
-      if (orden.estado === 'entregada') {
+      if (orden.estado === 'entregada' || (db.eventosOperacion ?? []).some((event) =>
+        event.operacionId === op.id && event.tipo === 'finalizacion',
+      )) {
         throw new DomainError({
           status: 409,
           code: 'ESTADO_NO_PERMITE',
-          detail: 'No se pueden ajustar avances de una orden entregada.',
+          detail: 'No se pueden ajustar avances de una operación finalizada o una orden entregada.',
         });
       }
 
@@ -465,7 +468,13 @@ export async function ajustarAvance(
         .filter((a) => a.operacionId === op.id && a.id !== avance.id)
         .reduce((acc, a) => acc + a.cantidadEfectiva, 0);
 
-      if (otherSum + appliedCantidad > op.cantidadObjetivo) {
+      const peers = db.operaciones.filter((row) => row.ordenId === orden.id);
+      const previous = peers.filter((row) => row.secuencia < op.secuencia).sort((a, b) => b.secuencia - a.secuencia)[0];
+      const next = peers.filter((row) => row.secuencia > op.secuencia).sort((a, b) => a.secuencia - b.secuencia)[0];
+      const adjustedTotal = otherSum + appliedCantidad;
+      if (adjustedTotal > op.cantidadObjetivo ||
+          (previous && adjustedTotal > previous.cantidadObjetivo - previous.saldo) ||
+          (next && adjustedTotal < next.cantidadObjetivo - next.saldo)) {
         throw new DomainError({
           status: 409,
           code: 'SALDO_INSUFICIENTE',

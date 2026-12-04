@@ -28,5 +28,5 @@ export default async function MaterialOrderPage({
     throw error;
   }
 
-  return <MaterialDetail order={order} materiales={materiales} />;
+  return <MaterialDetail order={order} actor={actor} materiales={materiales} />;
 }

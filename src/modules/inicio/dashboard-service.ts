@@ -21,6 +21,7 @@ export interface ResumenOperativo {
     inspeccionesPendientes: number;
     cargaProgramadaPct: number;
   };
+  piezasPorOrden?: ({ ordenId: string } & ResumenOperativo['piezasResumen'])[];
   piezasResumen: {
     objetivo: number;
     procesadas: number;
@@ -167,30 +168,29 @@ export async function obtenerResumenOperativo(
 
   const visibleOrderIds = new Set(ordenesEnAmbito.map((o) => o.id));
 
-  // Métricas separadas HU19: procesadas desde saldo/última operación de cada orden (sin sumar pasos sucesivos)
-  const objetivoPiezas = ordenesEnAmbito.reduce((acc, o) => acc + o.cantidad, 0);
-  const procesadasPiezas = ordenesEnAmbito.reduce(
-    (acc, o) => acc + Math.max(0, o.cantidad - o.saldo),
-    0,
-  );
-  const conformesPiezas = ordenesEnAmbito.reduce((acc, o) => {
-    const inspConformes = db.inspecciones.filter(
-      (i) => i.ordenId === o.id && i.resultadoEfectivo === 'conforme',
-    );
-    return acc + (inspConformes.length > 0 ? Math.max(0, o.cantidad - o.saldo) : 0);
-  }, 0);
-  const entregadasPiezas = ordenesEnAmbito
-    .filter((o) => o.estado === 'entregada')
-    .reduce((acc, o) => acc + o.cantidad, 0);
-
-  const piezasResumen = {
-    objetivo: objetivoPiezas,
-    procesadas: procesadasPiezas,
-    conformes: conformesPiezas,
-    liberadas: conformesPiezas,
-    recibidas: entregadasPiezas,
-    entregadas: entregadasPiezas,
-  };
+  const piezasPorOrden = ordenesEnAmbito.map((order) => ({
+    ordenId: order.id,
+    objetivo: order.cantidad,
+    procesadas: Math.max(0, order.cantidad - order.saldo),
+    conformes: db.inspecciones
+      .filter((row) => row.ordenId === order.id && row.resultadoEfectivo === 'conforme')
+      .reduce((total, row) => total + (row.cantidadInspeccionada ?? 0), 0),
+    liberadas: (db.liberaciones ?? [])
+      .filter((row) => row.ordenId === order.id)
+      .reduce((total, row) => total + row.cantidad, 0),
+    recibidas: (db.recepciones ?? [])
+      .filter((row) => row.ordenId === order.id)
+      .reduce((total, row) => total + row.cantidad, 0),
+    entregadas: order.estado === 'entregada' ? order.cantidad : 0,
+  }));
+  const piezasResumen = piezasPorOrden.reduce((total, row) => ({
+    objetivo: total.objetivo + row.objetivo,
+    procesadas: total.procesadas + row.procesadas,
+    conformes: total.conformes + row.conformes,
+    liberadas: total.liberadas + row.liberadas,
+    recibidas: total.recibidas + row.recibidas,
+    entregadas: total.entregadas + row.entregadas,
+  }), { objetivo: 0, procesadas: 0, conformes: 0, liberadas: 0, recibidas: 0, entregadas: 0 });
 
   const eventos: ResumenOperativo['eventos'] = [];
 
@@ -214,6 +214,7 @@ export async function obtenerResumenOperativo(
     filtros: { fecha, turnoId, prioridad },
     totalesPorEstado,
     piezasResumen,
+    piezasPorOrden,
     etapas,
     ordenesPrioritarias,
     eventos,

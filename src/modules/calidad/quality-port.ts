@@ -10,6 +10,7 @@ export interface MedicionInspeccion {
 
 export interface InspeccionVista {
   id: string;
+  operacionId?: string | null;
   ordenId: string | null;
   numeroOrden?: string;
   componenteId: string;
@@ -617,7 +618,7 @@ export function createSyntheticQualityAndReceptionPorts(options?: {
   return { qualityPort, receptionPort };
 }
 
-export function createHttpQualityPort(fallback: QualityPort): QualityPort {
+export function createHttpQualityPort(fallback?: QualityPort): QualityPort {
   return {
     async listarInspecciones(filters) {
       const params = new URLSearchParams();
@@ -627,7 +628,7 @@ export function createHttpQualityPort(fallback: QualityPort): QualityPort {
       const res = await fetch(`/api/v1/calidad/inspecciones?${params.toString()}`, {
         cache: 'no-store',
       });
-      if (res.status === 404 || res.status === 405) {
+      if ((res.status === 404 || res.status === 405) && fallback) {
         return fallback.listarInspecciones(filters);
       }
       const body = (await res.json().catch(() => null)) as {
@@ -655,7 +656,7 @@ export function createHttpQualityPort(fallback: QualityPort): QualityPort {
         },
         body: JSON.stringify(input),
       });
-      if (res.status === 404 || res.status === 405) {
+      if ((res.status === 404 || res.status === 405) && fallback) {
         return fallback.crearInspeccion(input, idempotencyKey);
       }
       const body = (await res.json().catch(() => null)) as {
@@ -686,7 +687,7 @@ export function createHttpQualityPort(fallback: QualityPort): QualityPort {
           body: JSON.stringify(input),
         },
       );
-      if (res.status === 404 || res.status === 405) {
+      if ((res.status === 404 || res.status === 405) && fallback) {
         return fallback.regularizarInspeccion(inspeccionId, input, idempotencyKey);
       }
       const body = (await res.json().catch(() => null)) as {
@@ -717,7 +718,7 @@ export function createHttpQualityPort(fallback: QualityPort): QualityPort {
           body: JSON.stringify(input),
         },
       );
-      if (res.status === 404 || res.status === 405) {
+      if ((res.status === 404 || res.status === 405) && fallback) {
         return fallback.liberarLote(inspeccionId, input, idempotencyKey);
       }
       const body = (await res.json().catch(() => null)) as {
@@ -741,7 +742,7 @@ export function createHttpQualityPort(fallback: QualityPort): QualityPort {
       if (query.ordenId) params.set('ordenId', query.ordenId);
       if (query.componenteId) params.set('componenteId', query.componenteId);
       const res = await fetch(`/api/v1/trazabilidad?${params.toString()}`, { cache: 'no-store' });
-      if (res.status === 404 || res.status === 405) {
+      if ((res.status === 404 || res.status === 405) && fallback) {
         return fallback.consultarTrazabilidad(query);
       }
       const body = (await res.json().catch(() => null)) as {
@@ -762,13 +763,13 @@ export function createHttpQualityPort(fallback: QualityPort): QualityPort {
   };
 }
 
-export function createHttpReceptionPort(fallback: ReceptionPort): ReceptionPort {
+export function createHttpReceptionPort(fallback?: ReceptionPort): ReceptionPort {
   return {
     async listarRecepciones(ordenId) {
       const res = await fetch(`/api/v1/ordenes/${encodeURIComponent(ordenId)}/recepciones`, {
         cache: 'no-store',
       });
-      if (res.status === 404 || res.status === 405) {
+      if ((res.status === 404 || res.status === 405) && fallback) {
         return fallback.listarRecepciones(ordenId);
       }
       const body = (await res.json().catch(() => null)) as {
@@ -806,7 +807,7 @@ export function createHttpReceptionPort(fallback: ReceptionPort): ReceptionPort 
         },
         body: JSON.stringify(input),
       });
-      if (res.status === 404 || res.status === 405) {
+      if ((res.status === 404 || res.status === 405) && fallback) {
         return fallback.registrarRecepcion(ordenId, input, idempotencyKey);
       }
       const body = (await res.json().catch(() => null)) as {

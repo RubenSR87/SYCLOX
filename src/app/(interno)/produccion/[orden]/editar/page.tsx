@@ -1,9 +1,6 @@
 import { notFound } from 'next/navigation';
 import { OrderForm } from '@/modules/produccion/order-views';
-import {
-  listarPedidosAceptadosDisponibles,
-  obtenerOrdenAutorizada,
-} from '@/modules/produccion/orders-service';
+import { obtenerOrdenAutorizada } from '@/modules/produccion/orders-service';
 import { requireInternalPageAccess } from '@/server/auth/guards';
 import { DomainError } from '@/server/http/problem';
 
@@ -17,16 +14,9 @@ export default async function EditOrderPage({
   const actor = await requireInternalPageAccess('/produccion/[orden]/editar');
   const { orden } = await params;
 
-  let loaded: {
-    order: Awaited<ReturnType<typeof obtenerOrdenAutorizada>>;
-    pedidos: Awaited<ReturnType<typeof listarPedidosAceptadosDisponibles>>;
-  };
+  let order: Awaited<ReturnType<typeof obtenerOrdenAutorizada>>;
   try {
-    const [order, pedidos] = await Promise.all([
-      obtenerOrdenAutorizada(actor, orden),
-      listarPedidosAceptadosDisponibles(actor),
-    ]);
-    loaded = { order, pedidos };
+    order = await obtenerOrdenAutorizada(actor, orden);
   } catch (error) {
     if (error instanceof DomainError && error.status === 404) {
       notFound();
@@ -34,5 +24,5 @@ export default async function EditOrderPage({
     throw error;
   }
 
-  return <OrderForm order={loaded.order} pedidos={loaded.pedidos} />;
+  return <OrderForm order={order} pedidos={[]} />;
 }

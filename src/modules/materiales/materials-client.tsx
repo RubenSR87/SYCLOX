@@ -6,7 +6,6 @@ import type { FormEvent } from 'react';
 import { Callout, DataCells, Status } from '@/ui/primitives';
 import {
   createHttpMaterialsPort,
-  createSyntheticMaterialsPort,
   type ConsumoVista,
   type TotalConsumoVista,
 } from './materials-port';
@@ -24,10 +23,7 @@ export function MaterialsClient({
   initialConsumos: ConsumoVista[];
   initialTotales: TotalConsumoVista[];
 }) {
-  const port = useMemo(
-    () => createHttpMaterialsPort(createSyntheticMaterialsPort({ ordenCerrada })),
-    [ordenCerrada],
-  );
+  const port = useMemo(() => createHttpMaterialsPort(), []);
 
   const [consumos, setConsumos] = useState<ConsumoVista[]>(initialConsumos);
   const [totales, setTotales] = useState<TotalConsumoVista[]>(initialTotales);

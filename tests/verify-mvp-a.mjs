@@ -4,16 +4,14 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { tmpdir } from 'node:os';
 import ts from 'typescript';
 
 const require = createRequire(import.meta.url);
 const TEST_PORT = 3201;
 const BASE_URL = `http://127.0.0.1:${TEST_PORT}`;
-const DATA_DIR = path.resolve(process.cwd(), '.data-test-mvp');
-
-if (fs.existsSync(DATA_DIR)) {
-  fs.rmSync(DATA_DIR, { recursive: true, force: true });
-}
+const TEMP_ROOT = fs.realpathSync(tmpdir());
+const DATA_DIR = fs.mkdtempSync(path.join(TEMP_ROOT, 'syclox-mvp-a-'));
 
 function loadTsModule(relativePath) {
   const fullPath = path.resolve(process.cwd(), relativePath);
@@ -504,9 +502,6 @@ async function runBrowserRouteChecks() {
       server.once('exit', resolve);
       setTimeout(resolve, 1500);
     });
-    if (fs.existsSync(DATA_DIR)) {
-      fs.rmSync(DATA_DIR, { recursive: true, force: true });
-    }
   }
 }
 

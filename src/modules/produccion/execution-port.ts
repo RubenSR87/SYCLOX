@@ -474,6 +474,7 @@ export function createHttpExecutionPort(syntheticEventsFallback?: ExecutionPort)
       }
       const body = (await res.json().catch(() => null)) as {
         data?: EventoOperacion[];
+        meta?: { estado: EstadoOperacion; version: number; tiempoEfectivoMin: number };
         code?: string;
         detail?: string;
       } | null;
@@ -498,9 +499,9 @@ export function createHttpExecutionPort(syntheticEventsFallback?: ExecutionPort)
         ok: true,
         status: res.status,
         data: {
-          estado,
-          tiempoEfectivoMin: computeEffectiveMinutes(eventos),
-          version: eventos.length + 1,
+          estado: body.meta?.estado ?? estado,
+          tiempoEfectivoMin: body.meta?.tiempoEfectivoMin ?? computeEffectiveMinutes(eventos),
+          version: body.meta?.version ?? eventos.length + 1,
           eventos,
         },
       };

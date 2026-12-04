@@ -2,12 +2,11 @@
 
 import { useRouter } from 'next/navigation';
 import { Factory, Pause, Play, SquareCheck, Timer, Wrench } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Status, type Tone } from '@/ui/primitives';
 import {
   createHttpExecutionPort,
-  createSyntheticExecutionPort,
   type EstadoOperacion,
   type TipoEventoOperacion,
 } from './execution-port';
@@ -48,22 +47,24 @@ export function ProgressFormClient({
   const [operacionId, setOperacionId] = useState(operaciones[0]?.id ?? '');
   const selectedOp = operaciones.find((o) => o.id === operacionId) ?? operaciones[0];
 
-  const executionPort = useMemo(() => {
-    const initialCompleted = selectedOp
-      ? Math.max(0, selectedOp.cantidadObjetivo - selectedOp.saldo)
-      : 0;
-    return createHttpExecutionPort(
-      createSyntheticExecutionPort({
-        initialCompleted,
-        initialObjective: selectedOp?.cantidadObjetivo ?? 50,
-      }),
-    );
-  }, [selectedOp]);
+  const executionPort = useMemo(() => createHttpExecutionPort(), []);
 
   const [clockState, setClockState] = useState<EstadoOperacion>('pendiente');
   const [clockVersion, setClockVersion] = useState(1);
   const [effectiveMin, setEffectiveMin] = useState(0);
   const [clockFeedback, setClockFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!operacionId) return;
+    let active = true;
+    void executionPort.listarEventos(operacionId).then((result) => {
+      if (!active || !result.ok) return;
+      setClockState(result.data.estado);
+      setClockVersion(result.data.version);
+      setEffectiveMin(result.data.tiempoEfectivoMin);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [executionPort, operacionId]);
 
   const [maquinaId, setMaquinaId] = useState(selectedOp?.maquinaId ?? maquinas[0]?.id ?? '');
   const [cantidad, setCantidad] = useState('1');

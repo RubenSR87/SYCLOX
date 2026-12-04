@@ -36,6 +36,8 @@ Scrum propone una revisión con HANEX al cierre de cada sprint y una retrospecti
 
 ## Decisiones que afectan al código
 
+La [entrega de producción de B](b-produccion.md) registra la integración HTTP, las reglas que requieren ratificación y el piloto PostgreSQL de las fichas B1-02 a B3-02.
+
 | Pendiente | Quién valida y cuándo | Trabajo habilitado |
 | --- | --- | --- |
 | Entorno PostgreSQL, validación de Prisma y política de acceso y recuperación | B necesita una instancia local desechable para [el piloto B1-01](b1-01-identidad.md). HANEX confirma entorno y política. | Identidad por JSON con actores sintéticos. B1-02 puede avanzar con actor inyectado y requiere el adaptador relacional validado para sus pruebas de concurrencia persistente. |

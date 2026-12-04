@@ -7,7 +7,6 @@ import type { FormEvent } from 'react';
 import { Callout, DataCells, Status, type Tone } from '@/ui/primitives';
 import {
   createHttpQualityPort,
-  createSyntheticQualityAndReceptionPorts,
   type EventoTrazabilidad,
   type InspeccionVista,
   type ResultadoInspeccion,
@@ -26,9 +25,6 @@ function resultTone(res: ResultadoInspeccion): { label: string; tone: Tone } {
 
 export function QualityDetailClient({
   ordenId,
-  numeroOrden,
-  componenteId,
-  numeroParte,
   initialInspecciones,
   initialEventos,
 }: {
@@ -39,17 +35,7 @@ export function QualityDetailClient({
   initialInspecciones: InspeccionVista[];
   initialEventos: EventoTrazabilidad[];
 }) {
-  const ports = useMemo(
-    () =>
-      createSyntheticQualityAndReceptionPorts({
-        ordenId,
-        numeroOrden,
-        componenteId,
-        numeroParte,
-      }),
-    [ordenId, numeroOrden, componenteId, numeroParte],
-  );
-  const qualityPort = useMemo(() => createHttpQualityPort(ports.qualityPort), [ports]);
+  const qualityPort = useMemo(() => createHttpQualityPort(), []);
 
   const [inspecciones, setInspecciones] = useState<InspeccionVista[]>(initialInspecciones);
   const [eventos, setEventos] = useState<EventoTrazabilidad[]>(initialEventos);
@@ -295,8 +281,7 @@ export function NewInspectionFormClient({
   ordenes: { id: string; numeroOrden: string; componenteId: string; numeroParte: string }[];
 }) {
   const router = useRouter();
-  const ports = useMemo(() => createSyntheticQualityAndReceptionPorts(), []);
-  const qualityPort = useMemo(() => createHttpQualityPort(ports.qualityPort), [ports]);
+  const qualityPort = useMemo(() => createHttpQualityPort(), []);
 
   const [ordenId, setOrdenId] = useState(ordenes[0]?.id ?? '');
   const selectedOrder = ordenes.find((o) => o.id === ordenId) ?? ordenes[0];

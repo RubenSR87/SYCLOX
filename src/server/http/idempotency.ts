@@ -44,11 +44,13 @@ export async function runIdempotentTransaction<T>(options: {
   resourceKey: string;
   idempotencyKey: string | null;
   payloadHash: string;
+  authorize?: (db: SycloxDatabase) => void;
   execute: (db: SycloxDatabase) => IdempotentResult<T> | Promise<IdempotentResult<T>>;
 }): Promise<IdempotentResult<T>> {
   const { actorId, ambito, method, resourceKey, idempotencyKey, payloadHash, execute } = options;
 
   return withTransaction(async (db) => {
+    options.authorize?.(db);
     if (idempotencyKey) {
       const claveCompuesta = `${actorId}|${ambito}|${method.toUpperCase()}|${resourceKey}|${idempotencyKey}`;
       const existing = db.idempotencia.find((entry) => entry.claveCompuesta === claveCompuesta);

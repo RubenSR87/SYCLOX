@@ -6,15 +6,11 @@ import type { FormEvent } from 'react';
 import { Callout, Status } from '@/ui/primitives';
 import {
   createHttpReceptionPort,
-  createSyntheticQualityAndReceptionPorts,
   type ResumenRecepcionesOrden,
 } from './reception-port';
 
 export function ReceptionFormClient({
   ordenId,
-  numeroOrden,
-  componenteId,
-  numeroParte,
   initialSummary,
 }: {
   ordenId: string;
@@ -23,20 +19,7 @@ export function ReceptionFormClient({
   numeroParte: string;
   initialSummary: ResumenRecepcionesOrden;
 }) {
-  const ports = useMemo(
-    () =>
-      createSyntheticQualityAndReceptionPorts({
-        ordenId,
-        numeroOrden,
-        componenteId,
-        numeroParte,
-      }),
-    [ordenId, numeroOrden, componenteId, numeroParte],
-  );
-  const receptionPort = useMemo(
-    () => createHttpReceptionPort(ports.receptionPort),
-    [ports],
-  );
+  const receptionPort = useMemo(() => createHttpReceptionPort(), []);
 
   const [summary, setSummary] = useState<ResumenRecepcionesOrden>(initialSummary);
   const availableLotes = summary.lotes.filter((l) => !l.bloqueado && l.disponibles > 0);

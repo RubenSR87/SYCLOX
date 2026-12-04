@@ -281,6 +281,216 @@ test('HU16 por HTTP con Next.js en producción y datos sintéticos aislados', as
     await expectStatus(await activeServer.request(sessionPath, revoked), 401);
   });
 
+  await t.test('HU04: saldo, concurrencia, reintentos, versión y persistencia', async () => {
+    const snapshot = await readState();
+    const pedido = snapshot.pedidosAceptados[0];
+    snapshot.pedidosAceptados.push({
+      ...pedido, id: 'pedido-hu04', referencia: 'REF-HU04',
+      items: [{ ...pedido.items[0], id: 'item-hu04', cantidad: 50 }],
+    });
+    await writeFile(stateFile, JSON.stringify(snapshot));
+    const request = (path, options = {}) => activeServer.request('/api/v1' + path, { cookie: admin.cookie, ...options });
+    const create = (cantidad, key, extra = {}, cookie = admin.cookie) => request('/ordenes', {
+      method: 'POST', cookie, headers: { 'idempotency-key': key },
+      data: { pedidoId: 'pedido-hu04', componenteId: pedido.items[0].componenteId, cantidad, fechaRequerida: '2027-01-15', ...extra },
+    });
+    await expectStatus(await create(0, 'invalid'), 422);
+    await expectStatus(await create(1, 'invalid-component', { componenteId: 'incompatible' }), 409);
+    await expectStatus(await create(1, 'forbidden', {}, scoped.cookie), 403);
+    const first = await expectStatus(await create(30, 'first'), 201);
+    const { data: order } = await first.json();
+    assert.equal(order.saldo, 30);
+    assert.equal(order.empresaId, pedido.empresaId);
+    const list = await expectStatus(await request('/pedidos-aceptados?q=REF-HU04'), 200);
+    assert.equal((await list.json()).data[0].items[0].saldoParaOrden, 20);
+    const concurrent = await Promise.all([create(15, 'a'), create(15, 'b')]);
+    assert.deepEqual(concurrent.map((response) => response.status).sort(), [201, 409]);
+    await expectStatus(await create(15, 'first'), 409);
+    const patch = (versionEsperada) => request(`/ordenes/${order.id}`, {
+      method: 'PATCH', data: { versionEsperada, cantidad: 35 },
+    });
+    assert.equal((await (await expectStatus(await patch(1), 200)).json()).data.version, 2);
+    await expectStatus(await patch(1), 409);
+    await expectStatus(await request('/ordenes/ord-1052', { cookie: scoped.cookie }), 404);
+    await activeServer.stop();
+    activeServer = await startServer(dataDir, secret);
+    const replay = await expectStatus(await create(30, 'first'), 201);
+    assert.equal((await replay.json()).data.id, order.id);
+    assert.equal((await (await request(`/ordenes/${order.id}`)).json()).data.cantidad, 35);
+  });
+
+  const api = (path, options = {}) => activeServer.request('/api/v1' + path, { cookie: admin.cookie, ...options });
+  const post = (path, data, key, cookie = admin.cookie) => api(path, {
+    method: 'POST', data, cookie, headers: { 'idempotency-key': key },
+  });
+
+  await t.test('HU05: ventanas adyacentes, solapes, secuencia y versión', async () => {
+    const path = '/ordenes/ord-demo-a1/programacion';
+    const { data: initial } = await (await api(path)).json();
+    const first = {
+      secuencia: 1, procesoId: 'proc-cnc', maquinaId: 'maq-cnc-01', operarioId: 'usr-operario-1',
+      fecha: '2027-01-16', inicio: '2027-01-16T09:00:00Z', fin: '2027-01-16T10:00:00Z',
+    };
+    const second = { ...first, secuencia: 2, inicio: first.fin, fin: '2027-01-16T11:00:00Z' };
+    const program = (operaciones, cookie) => api(path, {
+      method: 'PUT', cookie: cookie ?? admin.cookie,
+      data: { versionEsperada: initial.version, operaciones, prioridad: 'normal', fechaPrevista: first.fecha },
+    });
+    await expectStatus(await program([first], scoped.cookie), 403);
+    await expectStatus(await program([first, { ...second, secuencia: 1 }]), 422);
+    await expectStatus(await program([first, { ...second, inicio: first.inicio, maquinaId: 'maq-cnc-02' }]), 409);
+    await expectStatus(await program([first, second]), 200);
+    await expectStatus(await program([first]), 409);
+    assert.equal((await (await api(path)).json()).data.operaciones.length, 2);
+  });
+
+  await t.test('HU06/HU19: reloj persistente, saldo, cierre explícito y doble conteo', async () => {
+    const worker = await login(activeServer, 'operario.cnc@hanex.example');
+    const path = '/operaciones/op-1054-2';
+    const event = (tipo, versionEsperada, key, cookie) => post(path + '/eventos', { tipo, versionEsperada }, key, cookie ?? worker.cookie);
+    await expectStatus(await event('pausa', 1, 'clock-invalid'), 409);
+    await expectStatus(await event('inicio', 1, 'clock-supervisor', admin.cookie), 403);
+    await expectStatus(await event('inicio', 1, 'clock-start'), 201);
+    await expectStatus(await event('inicio', 1, 'clock-start'), 201);
+    await expectStatus(await event('finalizacion', 2, 'clock-no-close'), 409);
+    await expectStatus(await event('pausa', 2, 'clock-pause'), 201);
+    const paused = await readState();
+    const clock = paused.eventosOperacion.filter((row) => row.operacionId === 'op-1054-2');
+    clock[0].ocurridoEn = '2026-12-02T09:00:00.000Z';
+    clock[1].ocurridoEn = '2026-12-02T09:12:00.000Z';
+    await writeFile(stateFile, JSON.stringify(paused));
+    assert.equal((await (await api(path + '/eventos')).json()).meta.tiempoEfectivoMin, 12);
+    const advance = (cantidad, key) => post(path + '/avances', {
+      maquinaId: 'maq-cnc-02', fechaEjecucion: '2026-12-02', cantidad, duracionMin: 15,
+    }, key, worker.cookie);
+    await expectStatus(await advance(1, 'paused'), 409);
+    await expectStatus(await event('reanudacion', 3, 'clock-resume'), 201);
+    await expectStatus(await advance(9, 'avance-9'), 201);
+    await expectStatus(await advance(9, 'avance-9'), 201);
+    const racers = await Promise.all([advance(7, 'avance-a'), advance(7, 'avance-b')]);
+    assert.deepEqual(racers.map((response) => response.status).sort(), [201, 409]);
+    await expectStatus(await advance(3, 'avance-final'), 201);
+    const open = await (await api(path + '/eventos')).json();
+    assert.equal(open.meta.estado, 'en_curso');
+    await expectStatus(await event('finalizacion', 4, 'clock-close'), 201);
+    await expectStatus(await advance(1, 'closed'), 409);
+    const dashboard = (await (await api('/operacion/resumen')).json()).data;
+    assert.equal(dashboard.piezasPorOrden.find((order) => order.ordenId === 'ord-1054').procesadas, 50);
+  });
+
+  await t.test('HU08: decimales exactos, unidades separadas, ajustes y alcance', async () => {
+    const path = '/ordenes/ord-1054/consumos';
+    const input = { materialId: 'mat-bronce-660', unidad: 'kg', cantidad: '0.1', fecha: '2026-12-02' };
+    await expectStatus(await post(path, input, 'denied', scoped.cookie), 403);
+    await expectStatus(await post(path, { ...input, unidad: 'lb' }, 'invalid-unit'), 422);
+    const first = await expectStatus(await post(path, input, 'consumo-1'), 201);
+    const { data: consumption } = await first.json();
+    assert.equal((await (await post(path, input, 'consumo-1')).json()).data.id, consumption.id);
+    await expectStatus(await post(path, { ...input, cantidad: '0.2' }, 'consumo-2'), 201);
+    await expectStatus(await post(path, { ...input, unidad: 'm' }, 'consumo-3'), 201);
+    const { meta } = await (await api(path + '?limite=1')).json();
+    assert.equal(meta.totales.find((row) => row.unidad === 'kg').registrado, '0.300');
+    assert.equal(meta.totales.find((row) => row.unidad === 'm').registrado, '0.100');
+    const adjust = `/consumos/${consumption.id}/ajustes`;
+    const correction = { versionEsperada: 1, cantidad: '0', motivo: 'Anulación de prueba' };
+    const adjusted = await expectStatus(await post(adjust, correction, 'ajuste'), 201);
+    const { data } = await adjusted.json();
+    assert.equal(data.consumo.cantidad, '0.100');
+    assert.equal(data.consumo.cantidadEfectiva, '0.000');
+    await expectStatus(await post(adjust, correction, 'ajuste-obsoleto'), 409);
+    await expectStatus(await api('/ordenes/ord-1052/consumos', { cookie: scoped.cookie }), 403);
+  });
+
+  await t.test('HU07/HU17/HU19: inspección, recepción parcial, carreras, archivos y trazabilidad', async () => {
+    const inspections = '/calidad/inspecciones';
+    const base = { ordenId: 'ord-1054', fecha: '2026-12-03', observacion: 'Control sintético' };
+    const inspected = await expectStatus(await post(inspections, {
+      ...base, loteCodigo: 'L-40', cantidadInspeccionada: 40, resultado: 'conforme',
+    }, 'insp-40'), 201);
+    const { data: good } = await inspected.json();
+    const blocked = await expectStatus(await post(inspections, {
+      ...base, loteCodigo: 'L-10', cantidadInspeccionada: 10, resultado: 'observada',
+    }, 'insp-10'), 201);
+    const { data: bad } = await blocked.json();
+    await expectStatus(await post(inspections, {
+      ...base, loteCodigo: 'L-OVER', cantidadInspeccionada: 1, resultado: 'conforme',
+    }, 'insp-over'), 409);
+    await expectStatus(await post(`${inspections}/${bad.id}/liberaciones`, { versionEsperada: 1, cantidad: 10 }, 'blocked'), 409);
+    await expectStatus(await api(`${inspections}/${good.id}`, { cookie: scoped.cookie }), 403);
+
+    const form = new FormData();
+    form.set('versionEsperada', '1');
+    form.set('archivo', new File(['%PDF-1.7\n'], 'certificado.pdf', { type: 'application/pdf' }));
+    const certified = await expectStatus(await fetch(`${activeServer.base}/api/v1${inspections}/${good.id}/certificado`, {
+      method: 'PUT', headers: { cookie: admin.cookie, origin: activeServer.base }, body: form,
+    }), 200);
+    const certificate = (await certified.json()).data.certificado;
+    await expectStatus(await api(`/archivos/${certificate.id}`), 200);
+    await expectStatus(await api(`/archivos/${certificate.id}`, { cookie: scoped.cookie }), 403);
+    await expectStatus(await api(`${inspections}/${bad.id}/certificado`, {
+      method: 'PUT', data: { versionEsperada: 1, archivoId: 'arq-sol-b1' },
+    }), 404);
+
+    const released = await expectStatus(await post(`${inspections}/${good.id}/liberaciones`, {
+      versionEsperada: 2, cantidad: 40,
+    }, 'release-40'), 201);
+    const { data: release } = await released.json();
+    const path = '/ordenes/ord-1054/recepciones';
+    const { meta } = await (await api(path)).json();
+    const receipt = (referencia, cantidad, key, versionEsperada = meta.versionOrden) => post(path, {
+      liberacionId: release.liberacion.id, referencia, cantidad, versionEsperada,
+    }, key);
+    const competing = await Promise.all([receipt('R-A', 25, 'receive-a'), receipt('R-B', 25, 'receive-b')]);
+    assert.deepEqual(competing.map((response) => response.status).sort(), [201, 409]);
+    const success = competing[0].status === 201 ? 'a' : 'b';
+    await expectStatus(await receipt(`R-${success}`, 25, `receive-${success}`), 201);
+    await expectStatus(await receipt(`R-${success}`, 25, 'receive-duplicate'), 409);
+    const after = (await (await api(path)).json()).meta;
+    assert.equal(after.lotes[0].disponibles, 15);
+
+    const regularized = await expectStatus(await post(`${inspections}/${bad.id}/regularizaciones`, {
+      versionEsperada: 1, resultado: 'conforme', motivo: 'Reinspección de prueba',
+    }, 'regularize'), 201);
+    assert.equal((await regularized.json()).data.inspeccion.resultado, 'observada');
+    const second = await expectStatus(await post(`${inspections}/${bad.id}/liberaciones`, {
+      versionEsperada: 2, cantidad: 10,
+    }, 'release-10'), 201);
+    const release10 = (await second.json()).data.liberacion.id;
+    const current = (await (await api(path)).json()).meta;
+    const race = await Promise.all([
+      post(path, { liberacionId: release10, referencia: 'R-C', cantidad: 5, versionEsperada: current.versionOrden }, 'receipt-race'),
+      post(`${inspections}/${bad.id}/regularizaciones`, { versionEsperada: 3, resultado: 'no_conforme', motivo: 'Bloqueo de prueba' }, 'block-race'),
+    ]);
+    assert.deepEqual(race.map((response) => response.status).sort(), [201, 409]);
+    const trace = (await (await api('/trazabilidad?ordenId=ord-1054')).json()).data;
+    for (const type of ['orden', 'operacion', 'avance', 'consumo', 'inspeccion_calidad', 'liberacion', 'recepcion_interna']) {
+      assert.ok(trace.some((row) => row.tipo === type), type);
+    }
+    const balance = (await (await api('/operacion/resumen')).json()).data.piezasPorOrden.find((row) => row.ordenId === 'ord-1054');
+    assert.equal(balance.procesadas, 50);
+    assert.equal(balance.liberadas, 50);
+    assert.equal(balance.recibidas, race[0].status === 201 ? 30 : 25);
+    assert.equal(balance.entregadas, 0);
+  });
+
+  await t.test('Producción: eventos, consumos, bloqueos y recepciones sobreviven al reinicio', async () => {
+    await activeServer.stop();
+    activeServer = await startServer(dataDir, secret);
+    const clock = (await (await api('/operaciones/op-1054-2/eventos')).json()).meta;
+    assert.equal(clock.estado, 'finalizada');
+    const consumptions = (await (await api('/ordenes/ord-1054/consumos')).json()).data;
+    assert.ok(consumptions.some((row) => row.cantidad === '0.100' && row.cantidadEfectiva === '0.000'));
+    const received = (await (await api('/ordenes/ord-1054/recepciones')).json()).data;
+    assert.ok(received.some((row) => row.cantidad === 25));
+    const orders = await readState();
+    const closed = orders.ordenes.find((row) => row.id === 'ord-1052');
+    closed.estado = 'entregada';
+    await writeFile(stateFile, JSON.stringify(orders));
+    await expectStatus(await post('/ordenes/ord-1052/consumos', {
+      materialId: 'mat-bronce-660', unidad: 'kg', cantidad: '1.000', fecha: '2026-12-03',
+    }, 'consumo-cerrado'), 409);
+  });
+
   await t.test('Producción rechaza iniciar sesión sin un secreto configurado', async () => {
     const missingSecret = await startServer(dataDir, '');
     try {

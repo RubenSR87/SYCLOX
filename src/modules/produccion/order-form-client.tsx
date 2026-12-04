@@ -5,7 +5,7 @@ import { ClipboardList, Save } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Callout } from '@/ui/primitives';
-import { createHttpOrdersPort, createSyntheticOrdersPort } from './orders-port';
+import { createHttpOrdersPort } from './orders-port';
 import type { OrdenListadoItem, PedidoAceptadoResumen } from './orders-service';
 
 export function OrderFormClient({
@@ -16,7 +16,7 @@ export function OrderFormClient({
   pedidos: PedidoAceptadoResumen[];
 }) {
   const router = useRouter();
-  const port = useMemo(() => createHttpOrdersPort(createSyntheticOrdersPort()), []);
+  const port = useMemo(() => createHttpOrdersPort(), []);
   const isEditing = Boolean(order);
   const editable = !order || order.estado === 'pendiente';
 

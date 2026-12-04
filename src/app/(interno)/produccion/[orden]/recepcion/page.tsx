@@ -24,5 +24,5 @@ export default async function ReceptionOrderPage({
     throw error;
   }
 
-  return <ReceptionView order={order} />;
+  return <ReceptionView order={order} actor={actor} />;
 }

@@ -438,6 +438,10 @@ export interface PublicacionCotizacionRecord {
 
 export interface InspeccionRecord {
   id: string;
+  operacionId?: string | null;
+  loteCodigo?: string | null;
+  cantidadInspeccionada?: number | null;
+  mediciones?: import('@/modules/calidad/quality-port').MedicionInspeccion[];
   ordenId: string | null;
   componenteId: string;
   fecha: string;
@@ -481,6 +485,8 @@ export interface SycloxDatabase {
   archivos: ArchivoPrivadoRecord[];
   vinculosArchivos: VinculoArchivoRecord[];
   materiales: MaterialRecord[];
+  consumos?: import('@/modules/materiales/materials-port').ConsumoVista[];
+  ajustesConsumo?: import('@/modules/materiales/materials-port').AjusteConsumoVista[];
   procesos: ProcesoRecord[];
   maquinas: MaquinaRecord[];
   turnos: TurnoRecord[];
@@ -488,6 +494,7 @@ export interface SycloxDatabase {
   pedidosAceptados: PedidoAceptadoRecord[];
   ordenes: OrdenRecord[];
   operaciones: OperacionRecord[];
+  eventosOperacion?: import('@/modules/produccion/execution-port').EventoOperacion[];
   historialProgramacion: HistorialProgramacionRecord[];
   avances: AvanceRecord[];
   ajustesAvance: AjusteAvanceRecord[];
@@ -497,6 +504,12 @@ export interface SycloxDatabase {
   decisionesCotizacion: DecisionCotizacionRecord[];
   publicacionesCotizacion: PublicacionCotizacionRecord[];
   inspecciones: InspeccionRecord[];
+  liberaciones?: import('@/modules/calidad/quality-port').LiberacionVista[];
+  recepciones?: import('@/modules/calidad/quality-port').RecepcionVista[];
+  regularizaciones?: {
+    id: string; inspeccionId: string; resultadoAnterior: InspeccionRecord['resultado'];
+    resultado: InspeccionRecord['resultado']; motivo: string; evidenciaId?: string | null; actorId: string; creadaEn: string;
+  }[];
   entregas: EntregaRecord[];
   idempotencia: RegistroIdempotencia[];
   contadores: {

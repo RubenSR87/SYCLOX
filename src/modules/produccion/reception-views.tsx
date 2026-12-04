@@ -1,20 +1,13 @@
 import { ArrowLeft } from 'lucide-react';
 import { ButtonLink, PageHeading } from '@/ui/primitives';
 import type { OrdenListadoItem } from './orders-service';
-import { createSyntheticQualityAndReceptionPorts } from './reception-port';
+import { listarRecepciones } from '@/modules/calidad/quality-service';
+import type { Actor } from '@/server/auth/actor';
 import { ReceptionFormClient } from './reception-form-client';
 
-export async function ReceptionView({ order }: { order: OrdenListadoItem }) {
-  const ports = createSyntheticQualityAndReceptionPorts({
-    ordenId: order.id,
-    numeroOrden: order.numeroOrden,
-    componenteId: order.componenteId,
-    numeroParte: order.numeroParte,
-  });
-  const res = await ports.receptionPort.listarRecepciones(order.id);
-  const summary = res.ok
-    ? res.data
-    : { ordenId: order.id, versionOrden: order.version, lotes: [], recepciones: [] };
+export async function ReceptionView({ order, actor }: { order: OrdenListadoItem; actor: Actor }) {
+  const result = await listarRecepciones(actor, order.id, { pagina: 1, limite: 100 });
+  const summary = { ordenId: order.id, versionOrden: result.meta.versionOrden, lotes: result.meta.lotes, recepciones: result.items };
 
   return (
     <>

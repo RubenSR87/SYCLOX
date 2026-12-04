@@ -262,18 +262,18 @@ export function createSyntheticMaterialsPort(options?: {
   };
 }
 
-export function createHttpMaterialsPort(fallback: MaterialsPort): MaterialsPort {
+export function createHttpMaterialsPort(fallback?: MaterialsPort): MaterialsPort {
   return {
     async listarConsumos(ordenId) {
       const res = await fetch(`/api/v1/ordenes/${encodeURIComponent(ordenId)}/consumos`, {
         cache: 'no-store',
       });
-      if (res.status === 404 || res.status === 405) {
+      if ((res.status === 404 || res.status === 405) && fallback) {
         return fallback.listarConsumos(ordenId);
       }
       const body = (await res.json().catch(() => null)) as {
         data?: ConsumoVista[];
-        meta?: { totales?: TotalConsumoVista[] };
+        meta?: { totales?: TotalConsumoVista[]; ordenCerrada?: boolean };
         code?: string;
         detail?: string;
       } | null;
@@ -291,7 +291,7 @@ export function createHttpMaterialsPort(fallback: MaterialsPort): MaterialsPort 
         data: {
           consumos: body.data,
           totales: body.meta?.totales ?? [],
-          ordenCerrada: false,
+          ordenCerrada: body.meta?.ordenCerrada ?? false,
         },
       };
     },
@@ -305,7 +305,7 @@ export function createHttpMaterialsPort(fallback: MaterialsPort): MaterialsPort 
         },
         body: JSON.stringify(input),
       });
-      if (res.status === 404 || res.status === 405) {
+      if ((res.status === 404 || res.status === 405) && fallback) {
         return fallback.registrarConsumo(ordenId, input, idempotencyKey);
       }
       const body = (await res.json().catch(() => null)) as {
@@ -333,7 +333,7 @@ export function createHttpMaterialsPort(fallback: MaterialsPort): MaterialsPort 
         },
         body: JSON.stringify(input),
       });
-      if (res.status === 404 || res.status === 405) {
+      if ((res.status === 404 || res.status === 405) && fallback) {
         return fallback.ajustarConsumo(consumoId, input, idempotencyKey);
       }
       const body = (await res.json().catch(() => null)) as {

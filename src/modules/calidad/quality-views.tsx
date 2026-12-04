@@ -1,3 +1,7 @@
+import type { Actor } from '@/server/auth/actor';
+import { hasPermission } from '@/server/auth/guards';
+import { listarInspecciones } from './quality-service';
+import { trazabilidad } from './trazabilidad-service';
 import { ArrowLeft, Plus, ShieldCheck } from 'lucide-react';
 import {
   ButtonLink,
@@ -8,11 +12,6 @@ import {
   Status,
 } from '@/ui/primitives';
 import type { OrdenListadoItem } from '@/modules/produccion/orders-service';
-import {
-  createSyntheticQualityAndReceptionPorts,
-  type EventoTrazabilidad,
-  type InspeccionVista,
-} from './quality-port';
 import { NewInspectionFormClient, QualityDetailClient } from './quality-client';
 
 export function QualityList({ ordenes }: { ordenes: OrdenListadoItem[] }) {
@@ -66,20 +65,13 @@ export function QualityList({ ordenes }: { ordenes: OrdenListadoItem[] }) {
   );
 }
 
-export async function QualityDetail({ order }: { order: OrdenListadoItem }) {
-  const ports = createSyntheticQualityAndReceptionPorts({
-    ordenId: order.id,
-    numeroOrden: order.numeroOrden,
-    componenteId: order.componenteId,
-    numeroParte: order.numeroParte,
-  });
-  const [inspRes, trazRes] = await Promise.all([
-    ports.qualityPort.listarInspecciones({ ordenId: order.id }),
-    ports.qualityPort.consultarTrazabilidad({ ordenId: order.id }),
+export async function QualityDetail({ order, actor }: { order: OrdenListadoItem; actor: Actor }) {
+  const query = new URLSearchParams({ ordenId: order.id });
+  const page = { pagina: 1, limite: 100 };
+  const [inspecciones, eventos] = await Promise.all([
+    listarInspecciones(actor, query, page).then((result) => result.items),
+    hasPermission(actor, 'trazabilidad.leer') ? trazabilidad(actor, query, page).then((result) => result.items) : [],
   ]);
-
-  const inspecciones: InspeccionVista[] = inspRes.ok ? inspRes.data : [];
-  const eventos: EventoTrazabilidad[] = trazRes.ok ? trazRes.data : [];
 
   return (
     <>

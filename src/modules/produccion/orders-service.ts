@@ -1,12 +1,15 @@
+import { randomUUID } from 'node:crypto';
 import type { Actor } from '@/server/auth/actor';
 import {
   assertEmpresaScope,
   canAccessEmpresa,
   requirePermission,
+  resolveEmpresaFilter,
 } from '@/server/auth/guards';
-import { readState } from '@/server/db/storage';
+import { readState, withTransaction } from '@/server/db/storage';
 import type { EstadoOrden, OrdenRecord, PrioridadOrden, SycloxDatabase } from '@/server/db/types';
 import { DomainError } from '@/server/http/problem';
+import { hashPayload, runIdempotentTransaction } from '@/server/http/idempotency';
 import { paginateSlice, type PaginationMeta, type PaginationParams } from '@/server/http/response';
 import type { Tone } from '@/ui/primitives';
 
@@ -182,7 +185,11 @@ export async function listarOrdenes(
 export async function obtenerOrdenAutorizada(actor: Actor, ordenIdOrNumero: string): Promise<OrdenListadoItem> {
   requirePermission(actor, 'ordenes.leer');
   const db = await readState();
-  const orden = findOrdenByIdOrNumero(db, ordenIdOrNumero);
+  return toOrdenListadoItem(db, requireScopedOrder(db, actor, ordenIdOrNumero));
+}
+
+export function requireScopedOrder(db: SycloxDatabase, actor: Actor, key: string): OrdenRecord {
+  const orden = findOrdenByIdOrNumero(db, key);
   if (!orden) {
     throw new DomainError({
       status: 404,
@@ -191,7 +198,7 @@ export async function obtenerOrdenAutorizada(actor: Actor, ordenIdOrNumero: stri
     });
   }
   assertEmpresaScope(actor, orden.empresaId);
-  return toOrdenListadoItem(db, orden);
+  return orden;
 }
 
 export interface PedidoAceptadoResumen {
@@ -213,20 +220,22 @@ export interface PedidoAceptadoResumen {
 
 export async function listarPedidosAceptadosDisponibles(
   actor: Actor,
+  filters: { empresaId?: string; q?: string } = {},
 ): Promise<PedidoAceptadoResumen[]> {
-  requirePermission(actor, 'ordenes.leer');
+  requirePermission(actor, 'ordenes.crear');
+  const empresas = resolveEmpresaFilter(actor, filters.empresaId);
+  const term = filters.q?.trim().toLowerCase() ?? '';
   const db = await readState();
+  const empresasActivas = new Set(db.empresas.filter((empresa) => empresa.activa).map((empresa) => empresa.id));
 
   return db.pedidosAceptados
-    .filter((ped) => canAccessEmpresa(actor, ped.empresaId))
+    .filter((ped) => !!ped.fechaAceptacion && empresasActivas.has(ped.empresaId) && (!empresas || empresas.includes(ped.empresaId)))
     .map<PedidoAceptadoResumen>((ped) => {
       const empresa = db.empresas.find((e) => e.id === ped.empresaId);
       const items = ped.items
         .map((item) => {
           const comp = db.componentes.find((c) => c.id === item.componenteId);
-          const comprometido = db.ordenes
-            .filter((o) => o.pedidoItemId === item.id)
-            .reduce((acc, o) => acc + o.cantidad, 0);
+          const comprometido = allocatedQuantity(db, ped.id, item.id);
           return {
             id: item.id,
             componenteId: item.componenteId,
@@ -248,6 +257,144 @@ export async function listarPedidosAceptadosDisponibles(
         items,
       };
     })
-    .filter((ped) => ped.items.length > 0)
-    .sort((a, b) => b.fechaAceptacion.localeCompare(a.fechaAceptacion));
+    .filter((ped) => ped.items.length > 0 && (
+      [ped.referencia, ped.empresaNombre].some((value) => value.toLowerCase().includes(term)) ||
+      ped.items.some((item) => item.numeroParte.toLowerCase().includes(term))
+    ))
+    .sort((a, b) => b.fechaAceptacion.localeCompare(a.fechaAceptacion) || a.id.localeCompare(b.id));
+}
+
+function allocatedQuantity(db: SycloxDatabase, pedidoId: string, itemId: string, exceptId?: string) {
+  return db.ordenes
+    .filter((order) => order.pedidoId === pedidoId && order.pedidoItemId === itemId && order.id !== exceptId)
+    .reduce((total, order) => total + order.cantidad, 0);
+}
+
+function invalidOrder(campo: string, mensaje: string): never {
+  throw new DomainError({ status: 422, code: 'DATOS_INVALIDOS', detail: mensaje, errors: [{ campo, mensaje }] });
+}
+
+function orderConflict(code: string, detail: string): never {
+  throw new DomainError({ status: 409, code, detail });
+}
+
+function orderId(value: unknown, campo: string): string {
+  if (typeof value !== 'string' || !value.trim()) invalidOrder(campo, 'Identificador requerido.');
+  return value.trim();
+}
+
+function orderQuantity(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0) {
+    invalidOrder('cantidad', 'La cantidad debe ser un entero positivo.');
+  }
+  return value;
+}
+
+function requiredDate(value: unknown): string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    invalidOrder('fechaRequerida', 'Fecha requerida inválida.');
+  }
+  const date = new Date(value + 'T00:00:00Z');
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
+    invalidOrder('fechaRequerida', 'Fecha requerida inválida.');
+  }
+  return value;
+}
+
+function orderPriority(value: unknown): PrioridadOrden {
+  if (value !== 'alta' && value !== 'normal') invalidOrder('prioridad', 'Prioridad no admitida.');
+  return value;
+}
+
+function requirePedido(db: SycloxDatabase, actor: Actor, id: string) {
+  const pedido = db.pedidosAceptados.find((item) => item.id === id);
+  if (!pedido) orderConflict('PEDIDO_NO_APTO', 'La referencia no está aceptada.');
+  assertEmpresaScope(actor, pedido.empresaId);
+  if (!pedido.fechaAceptacion || !db.empresas.some((empresa) => empresa.id === pedido.empresaId && empresa.activa)) {
+    orderConflict('PEDIDO_NO_APTO', 'La referencia no está habilitada para fabricar.');
+  }
+  return pedido;
+}
+
+export async function crearOrden(actor: Actor, input: Record<string, unknown>, idempotencyKey: string) {
+  requirePermission(actor, 'ordenes.crear');
+  const pedidoId = orderId(input.pedidoId, 'pedidoId');
+  const pedidoItemId = input.pedidoItemId === undefined ? undefined : orderId(input.pedidoItemId, 'pedidoItemId');
+  const componenteId = orderId(input.componenteId, 'componenteId');
+  const cantidad = orderQuantity(input.cantidad);
+  const fechaRequerida = requiredDate(input.fechaRequerida);
+  const prioridad = input.prioridad === undefined ? 'normal' : orderPriority(input.prioridad);
+
+  return runIdempotentTransaction({
+    actorId: actor.usuarioId,
+    ambito: actor.ambito,
+    method: 'POST',
+    resourceKey: '/ordenes',
+    idempotencyKey,
+    payloadHash: hashPayload({ pedidoId, pedidoItemId, componenteId, cantidad, fechaRequerida, prioridad }),
+    authorize: (db) => { requirePedido(db, actor, pedidoId); },
+    execute(db) {
+      const pedido = requirePedido(db, actor, pedidoId);
+      const items = pedido.items.filter((item) =>
+        item.componenteId === componenteId && (pedidoItemId === undefined || item.id === pedidoItemId),
+      );
+      if (items.length !== 1 || !db.componentes.some((componente) => componente.id === componenteId)) {
+        orderConflict('PEDIDO_NO_APTO', 'El componente debe corresponder a un ítem único de la referencia.');
+      }
+      const [item] = items;
+      if (allocatedQuantity(db, pedidoId, item.id) + cantidad > item.cantidad) {
+        orderConflict('SALDO_INSUFICIENTE', 'La cantidad excede el saldo del ítem.');
+      }
+      const id = `ord-${randomUUID()}`;
+      let numeroOrden: string;
+      do {
+        numeroOrden = `OP-${++db.contadores.orden}`;
+      } while (db.ordenes.some((order) => order.numeroOrden === numeroOrden));
+      const now = new Date().toISOString();
+      const orden: OrdenRecord = {
+        id, numeroOrden, pedidoId, pedidoItemId: item.id,
+        empresaId: pedido.empresaId, componenteId, cantidad, saldo: cantidad, fechaRequerida,
+        fechaPrevista: null, prioridad, estado: 'pendiente', operacionFinalId: null, observacion: '',
+        version: 1, creadaPor: actor.usuarioId, creadaEn: now,
+        actualizadaPor: actor.usuarioId, actualizadaEn: now,
+      };
+      db.ordenes.push(orden);
+      return { status: 201, data: toOrdenListadoItem(db, orden), location: `/api/v1/ordenes/${id}` };
+    },
+  });
+}
+
+export async function editarOrden(actor: Actor, key: string, input: Record<string, unknown>) {
+  requirePermission(actor, 'ordenes.editar');
+  const { versionEsperada } = input;
+  if (typeof versionEsperada !== 'number' || !Number.isSafeInteger(versionEsperada) || versionEsperada < 1) {
+    invalidOrder('versionEsperada', 'Versión esperada inválida.');
+  }
+  const cantidad = input.cantidad === undefined ? undefined : orderQuantity(input.cantidad);
+  const fechaRequerida = input.fechaRequerida === undefined ? undefined : requiredDate(input.fechaRequerida);
+  const prioridad = input.prioridad === undefined ? undefined : orderPriority(input.prioridad);
+  if (cantidad === undefined && fechaRequerida === undefined && prioridad === undefined) {
+    invalidOrder('orden', 'Indica al menos un campo a modificar.');
+  }
+  return withTransaction((db) => {
+    const orden = requireScopedOrder(db, actor, key);
+    if (orden.version !== versionEsperada) orderConflict('VERSION_DESACTUALIZADA', 'La orden cambió. Actualiza la versión.');
+    if (orden.estado !== 'pendiente') orderConflict('ESTADO_NO_PERMITE', 'Solo se pueden editar órdenes pendientes.');
+    if (cantidad !== undefined) {
+      const pedido = requirePedido(db, actor, orden.pedidoId);
+      const item = pedido.items.find((entry) => entry.id === orden.pedidoItemId && entry.componenteId === orden.componenteId);
+      if (!item) orderConflict('PEDIDO_NO_APTO', 'El ítem de origen ya no es apto.');
+      if (allocatedQuantity(db, pedido.id, item.id, orden.id) + cantidad > item.cantidad) {
+        orderConflict('SALDO_INSUFICIENTE', 'La cantidad excede el saldo del ítem.');
+      }
+      orden.cantidad = cantidad;
+      orden.saldo = cantidad;
+    }
+    orden.fechaRequerida = fechaRequerida ?? orden.fechaRequerida;
+    orden.prioridad = prioridad ?? orden.prioridad;
+    orden.version++;
+    orden.actualizadaPor = actor.usuarioId;
+    orden.actualizadaEn = new Date().toISOString();
+    return toOrdenListadoItem(db, orden);
+  });
 }

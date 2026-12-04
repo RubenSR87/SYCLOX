@@ -24,5 +24,5 @@ export default async function QualityOrderPage({
     throw error;
   }
 
-  return <QualityDetail order={order} />;
+  return <QualityDetail order={order} actor={actor} />;
 }

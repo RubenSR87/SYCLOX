@@ -8,7 +8,8 @@ import {
   RowLink,
   Status,
 } from '@/ui/primitives';
-import { createSyntheticMaterialsPort } from './materials-port';
+import { listarConsumos } from './materials-service';
+import type { Actor } from '@/server/auth/actor';
 import { MaterialsClient } from './materials-client';
 
 export function MaterialsList({ ordenes }: { ordenes: OrdenListadoItem[] }) {
@@ -54,17 +55,15 @@ export function MaterialsList({ ordenes }: { ordenes: OrdenListadoItem[] }) {
 
 export async function MaterialDetail({
   order,
+  actor,
   materiales,
 }: {
   order: OrdenListadoItem;
+  actor: Actor;
   materiales: { id: string; nombre: string }[];
 }) {
-  const ordenCerrada = order.estado === 'entregada';
-  const port = createSyntheticMaterialsPort({ ordenCerrada });
-  const res = await port.listarConsumos(order.id);
-  const data = res.ok
-    ? res.data
-    : { consumos: [], totales: [], ordenCerrada };
+  const result = await listarConsumos(actor, order.id, { pagina: 1, limite: 100 });
+  const data = { consumos: result.items, totales: result.meta.totales, ordenCerrada: result.meta.ordenCerrada };
 
   return (
     <>

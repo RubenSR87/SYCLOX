@@ -88,12 +88,12 @@ function toTimeRangeMs(
     if (turno) {
       const start = new Date(`${op.fecha}T${turno.horaInicio}:00.000Z`).getTime();
       const end = new Date(`${op.fecha}T${turno.horaFin}:00.000Z`).getTime();
-      return { start, end };
+      return { start, end: end > start ? end : end + 86_400_000 };
     }
   }
   return {
     start: new Date(`${op.fecha}T00:00:00.000Z`).getTime(),
-    end: new Date(`${op.fecha}T23:59:59.999Z`).getTime(),
+    end: new Date(`${op.fecha}T00:00:00.000Z`).getTime() + 86_400_000,
   };
 }
 
@@ -266,6 +266,7 @@ export async function guardarProgramacion(
 
     const errors: FieldError[] = [];
     const seenSequences = new Set<number>();
+    const seenIds = new Set<string>();
     const parsedOps: Array<
       OperacionProgramacionEntrada & {
         resolvedId: string;
@@ -283,6 +284,10 @@ export async function guardarProgramacion(
       }
       const op = item as Record<string, unknown>;
       const id = typeof op.id === 'string' && op.id.trim() ? op.id.trim() : undefined;
+      if (id) {
+        if (seenIds.has(id)) errors.push({ campo: `operaciones[${i}].id`, mensaje: 'La operación está repetida.' });
+        seenIds.add(id);
+      }
       const secuencia = typeof op.secuencia === 'number' ? op.secuencia : Number(op.secuencia);
       if (!Number.isInteger(secuencia) || secuencia < 1) {
         errors.push({
@@ -375,11 +380,13 @@ export async function guardarProgramacion(
 
     // Regla tras el primer avance: preservar operaciones con historial y operación final
     const existingOps = db.operaciones.filter((op) => op.ordenId === orden.id);
-    const hasAnyProgress = existingOps.some((op) => op.tieneAvances);
+    const clockIds = new Set((db.eventosOperacion ?? []).map((event) => event.operacionId));
+    const hasHistory = (op: OperacionRecord) => op.tieneAvances || clockIds.has(op.id);
+    const hasAnyProgress = existingOps.some(hasHistory);
     if (hasAnyProgress) {
       const incomingIds = new Set(parsedOps.map((op) => op.resolvedId));
       const deletedWithHistory = existingOps.some(
-        (op) => op.tieneAvances && !incomingIds.has(op.id),
+        (op) => hasHistory(op) && !incomingIds.has(op.id),
       );
       if (deletedWithHistory) {
         throw new DomainError({
@@ -387,6 +394,12 @@ export async function guardarProgramacion(
           code: 'PROGRAMACION_CON_HISTORIAL',
           detail: 'No se puede eliminar una operación que ya tiene avances registrados.',
         });
+      }
+      if (existingOps.some((op) => clockIds.has(op.id) && parsedOps.some((next) =>
+        next.resolvedId === op.id && (next.operarioId !== op.operarioId || next.maquinaId !== op.maquinaId ||
+          next.procesoId !== op.procesoId || next.secuencia !== op.secuencia),
+      ))) {
+        throw new DomainError({ status: 409, code: 'PROGRAMACION_CON_HISTORIAL', detail: 'La operación con eventos conserva su responsable, máquina y secuencia.' });
       }
 
       const newFinalOpId = parsedOps[parsedOps.length - 1]?.resolvedId ?? null;
@@ -413,7 +426,6 @@ export async function guardarProgramacion(
       // Contra otras operaciones en la misma programación
       for (let j = i + 1; j < parsedOps.length; j++) {
         const peer = parsedOps[j];
-        if (candidate.fecha !== peer.fecha) continue;
         const peerRange = toTimeRangeMs(db, peer);
         if (!rangesOverlap(candRange, peerRange)) continue;
 
@@ -447,7 +459,6 @@ export async function guardarProgramacion(
 
       // Contra operaciones de otras órdenes activas
       for (const other of otherOps) {
-        if (candidate.fecha !== other.fecha) continue;
         const otherRange = toTimeRangeMs(db, other);
         if (!rangesOverlap(candRange, otherRange)) continue;
 
@@ -512,6 +523,13 @@ export async function guardarProgramacion(
           code: 'DATOS_INVALIDOS',
           detail: 'Confirmar un conflicto de programación requiere indicar un motivo.',
           errors: [{ campo: 'motivo', mensaje: 'Motivo obligatorio para confirmar solape.' }],
+        });
+      }
+      if (process.env.SYCLOX_ALLOW_SCHEDULE_CONFLICTS !== 'true') {
+        throw new DomainError({
+          status: 409,
+          code: 'CONFLICTO_PROGRAMACION',
+          detail: conflictos.map((conflicto) => conflicto.mensaje).join(' '),
         });
       }
     }

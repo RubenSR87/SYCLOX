@@ -494,8 +494,146 @@ async function runBrowserRouteChecks() {
     // A4-01: Dashboard contiene el balance transversal de piezas HU19
     const dashHtml = await (await admin.fetch('/inicio')).text();
     assert.ok(dashHtml.includes('Balance transversal de piezas (HU19)'));
+    assert.ok(dashHtml.includes('/produccion/recorrido?orden=OP-1054'));
+    const scopedJourney = await (await scopedUser.fetch('/produccion/recorrido?orden=OP-1054')).text();
+    assert.ok(scopedJourney.includes('OP-1054'));
+    assert.ok(!scopedJourney.includes('Operaciones y tiempos'));
+    assert.ok(!scopedJourney.includes('Calidad y recepción por lote'));
+    assert.ok(!scopedJourney.includes('Recibidas internamente'));
 
-    console.log('✓ Rutas SSR, aislamiento por URL directa, /modulos y HU19 verificados');
+    // Verificación rápida Fases 5, 6 y 7 (#15, #16, #19, #22)
+    const demoPassword = 'Hanex2026!';
+    const operario = new CookieClient();
+    await operario.json('/api/auth/sign-in/email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'operario.cnc@hanex.example', password: demoPassword }),
+    });
+
+    // Fase 5 (#15): /produccion/planta prioriza OP-1054 y excluye OP-DEMO-A2 entregada
+    const plantRes = await operario.fetch('/produccion/planta');
+    assert.equal(plantRes.status, 200);
+    const plantHtml = await plantRes.text();
+    assert.ok(plantHtml.includes('OP-1054'));
+    assert.ok(!plantHtml.includes('OP-DEMO-A2'));
+    assert.ok(plantHtml.includes('/produccion/OP-1054/avances?operacion=op-1054-2'));
+    assert.ok(plantHtml.includes('/api/v1/archivos/arq-plano-np-2048?operacionId=op-1054-2'));
+    assert.equal((await operario.fetch('/produccion/OP-1052/avances?operacion=op-1054-2')).status, 404);
+    assert.equal((await operario.fetch('/api/v1/ordenes')).status, 403);
+
+    const quality = new CookieClient();
+    const qualityLogin = await quality.json('/api/auth/sign-in/email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'demo.calidad@hanex.example', password: demoPassword }),
+    });
+    assert.equal(qualityLogin.response.status, 200);
+    assert.equal((await quality.fetch('/api/v1/ordenes')).status, 403);
+    const qualityForm = await quality.fetch('/calidad/inspecciones/nueva?orden=OP-1054');
+    assert.equal(qualityForm.status, 200);
+    const qualityHtml = await qualityForm.text();
+    assert.match(qualityHtml, /<option[^>]+value="ord-1054"[^>]*selected/);
+    assert.ok(!qualityHtml.includes('value="ord-1052"'));
+
+    // Fase 5 (#16): /produccion/OP-1054/avances y ciclo real de cronómetro + cierre op-1054-2
+    assert.equal((await operario.fetch('/produccion/OP-1054/avances?operacion=op-1054-2')).status, 200);
+    const startEv = await operario.json('/api/v1/operaciones/op-1054-2/eventos', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
+      body: JSON.stringify({ tipo: 'inicio', versionEsperada: 1 }),
+    });
+    assert.equal(startEv.response.status, 201);
+    assert.equal(startEv.body.data.estado, 'en_curso');
+
+    const finishAv = await operario.json('/api/v1/operaciones/op-1054-2/avances', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
+      body: JSON.stringify({
+        maquinaId: 'maq-cnc-02',
+        cantidad: 19,
+        duracionMin: 15,
+        fechaEjecucion: '2026-12-04T10:30:00.000Z',
+      }),
+    });
+    assert.equal(finishAv.response.status, 201);
+    assert.equal(finishAv.body.data.saldoOperacion, 0);
+
+    const endEv = await operario.json('/api/v1/operaciones/op-1054-2/eventos', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
+      body: JSON.stringify({ tipo: 'finalizacion', versionEsperada: 2 }),
+    });
+    assert.equal(endEv.response.status, 201);
+    assert.equal(endEv.body.data.estado, 'finalizada');
+
+    // Fase 6: Materiales + Inspección (#19) + Liberación + Recepción parcial
+    const matRes = await admin.json('/api/v1/ordenes/ord-1054/consumos', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
+      body: JSON.stringify({
+        materialId: 'mat-bronce-660',
+        unidad: 'kg',
+        cantidad: '0.125',
+        fecha: '2026-12-04',
+      }),
+    });
+    assert.equal(matRes.response.status, 201);
+
+    const newInspHtml = await (await admin.fetch('/calidad/inspecciones/nueva?orden=OP-1054')).text();
+    assert.ok(newInspHtml.includes('OP-1054'));
+
+    const inspRes = await admin.json('/api/v1/calidad/inspecciones', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
+      body: JSON.stringify({
+        ordenId: 'ord-1054',
+        componenteId: 'cmp-2048',
+        fecha: '2026-12-04',
+        resultado: 'conforme',
+        observacion: 'Control fase 6 OK',
+        loteCodigo: 'L-MVP-50',
+        cantidadInspeccionada: 50,
+        mediciones: [{ caracteristica: 'Ø exterior', valor: '185.00', unidad: 'mm' }],
+      }),
+    });
+    assert.equal(inspRes.response.status, 201);
+
+    const qaOrderHtml = await (await admin.fetch('/calidad/OP-1054')).text();
+    assert.ok(qaOrderHtml.includes('L-MVP-50'));
+
+    const libRes = await admin.json(
+      `/api/v1/calidad/inspecciones/${inspRes.body.data.id}/liberaciones`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
+        body: JSON.stringify({ cantidad: 50, versionEsperada: 1 }),
+      },
+    );
+    assert.equal(libRes.response.status, 201);
+
+    const recMeta = await admin.json('/api/v1/ordenes/ord-1054/recepciones');
+    const recRes = await admin.json('/api/v1/ordenes/ord-1054/recepciones', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
+      body: JSON.stringify({
+        liberacionId: libRes.body.data.liberacion.id,
+        referencia: 'REC-MVP-01',
+        cantidad: 50,
+        versionEsperada: recMeta.body.meta.versionOrden,
+      }),
+    });
+    assert.equal(recRes.response.status, 201);
+
+    // Fase 7 (#22): /produccion/recorrido soporta selector real OP-1054 y caso sintético
+    const recOpHtml = await (await admin.fetch('/produccion/recorrido?orden=OP-1054')).text();
+    assert.ok(recOpHtml.includes('OP-1054'));
+    assert.ok(recOpHtml.includes('PED-0136'));
+    assert.ok(recOpHtml.includes('L-MVP-50'));
+
+    const recDemoHtml = await (await admin.fetch('/produccion/recorrido')).text();
+    assert.ok(recDemoHtml.includes('PED-DEMO-A1'));
+
+    console.log('✓ Rutas SSR, aislamiento por URL directa, /modulos, HU19 y Fases 5-7 verificados');
   } finally {
     server.kill();
     await new Promise((resolve) => {

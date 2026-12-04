@@ -193,8 +193,16 @@ export function Dashboard({
           title="Balance transversal de piezas (HU19)"
           icon={Workflow}
           tools={
-            <ButtonLink href="/produccion/recorrido" variant="quiet">
-              Ver recorrido sintético
+            <ButtonLink
+              href={
+                resumen.ordenesPrioritarias[0]
+                  ? '/produccion/recorrido?orden=' +
+                    encodeURIComponent(resumen.ordenesPrioritarias[0].numeroOrden)
+                  : '/produccion/recorrido'
+              }
+              variant="quiet"
+            >
+              Ver recorrido de producción
             </ButtonLink>
           }
         >

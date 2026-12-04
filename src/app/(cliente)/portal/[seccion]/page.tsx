@@ -1,8 +1,54 @@
 import { notFound } from 'next/navigation';
-import { PortalList } from '@/modules/portal/portal-views';
+import {
+  PortalCotizacionesList,
+  PortalPedidosList,
+  PortalSolicitudesList,
+} from '@/modules/portal/portal-views';
+import { listarCotizacionesPortal, listarPedidosPortal } from '@/modules/portal/portal-service';
+import {
+  listarSolicitudesPortal,
+  requirePortalRequestsActor,
+} from '@/modules/portal/requests-service';
 
-export default async function PortalSectionPage({ params }: { params: Promise<{ seccion: string }> }) {
+export const dynamic = 'force-dynamic';
+
+export default async function PortalSectionPage({
+  params,
+}: {
+  params: Promise<{ seccion: string }>;
+}) {
+  const actor = await requirePortalRequestsActor();
   const { seccion } = await params;
-  if (seccion !== 'solicitudes' && seccion !== 'cotizaciones' && seccion !== 'pedidos') notFound();
-  return <PortalList section={seccion} />;
+
+  if (seccion === 'solicitudes') {
+    const res = await listarSolicitudesPortal(actor, {}, { pagina: 1, limite: 50 });
+    return (
+      <PortalSolicitudesList
+        empresaNombre={actor.empresaNombre ?? 'Portal cliente'}
+        items={res.items}
+      />
+    );
+  }
+
+  if (seccion === 'cotizaciones') {
+    const res = await listarCotizacionesPortal(actor, { pagina: 1, limite: 50 });
+    return (
+      <PortalCotizacionesList
+        empresaNombre={actor.empresaNombre ?? 'Portal cliente'}
+        items={res.items}
+      />
+    );
+  }
+
+  if (seccion === 'pedidos') {
+    const res = await listarPedidosPortal(actor, {}, { pagina: 1, limite: 50 });
+    return (
+      <PortalPedidosList
+        empresaNombre={actor.empresaNombre ?? 'Portal cliente'}
+        items={res.items}
+      />
+    );
+  }
+
+  notFound();
 }

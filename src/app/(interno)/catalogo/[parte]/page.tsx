@@ -1,14 +1,41 @@
 import { notFound } from 'next/navigation';
 import { PartView } from '@/modules/catalogo/catalog-views';
-import { findPart, parts } from '@/modules/catalogo/demo';
+import {
+  listarHistorialComponente,
+  obtenerComponente,
+  requireInternalCatalogActor,
+} from '@/modules/catalogo/catalog-service';
+import { DomainError } from '@/server/http/problem';
 
-export function generateStaticParams() {
-  return parts.map((part) => ({ parte: part.id }));
-}
+export const dynamic = 'force-dynamic';
 
-export default async function PartPage({ params, searchParams }: { params: Promise<{ parte: string }>; searchParams: Promise<{ vista?: string }> }) {
+export default async function PartPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ parte: string }>;
+  searchParams: Promise<{ vista?: string }>;
+}) {
+  const actor = await requireInternalCatalogActor();
   const [{ parte }, { vista }] = await Promise.all([params, searchParams]);
-  const part = findPart(parte);
-  if (!part) notFound();
-  return <PartView part={part} tab={vista} />;
+
+  let data: Awaited<ReturnType<typeof loadPartData>> | null = null;
+  async function loadPartData() {
+    const [part, history] = await Promise.all([
+      obtenerComponente(actor, parte),
+      listarHistorialComponente(actor, parte, { pagina: 1, limite: 50 }),
+    ]);
+    return { part, history };
+  }
+
+  try {
+    data = await loadPartData();
+  } catch (error) {
+    if (error instanceof DomainError && error.status === 404) {
+      notFound();
+    }
+    throw error;
+  }
+
+  return <PartView part={data.part} history={data.history.items} tab={vista} />;
 }

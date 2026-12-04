@@ -1,0 +1,336 @@
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { Plus, ReceiptText } from 'lucide-react';
+import { useRef, useState } from 'react';
+import type { FormEvent } from 'react';
+
+export function QuoteDraftCreateClient({
+  initialPart,
+  initialRequest,
+  empresas,
+  componentes,
+  solicitudes,
+}: {
+  initialPart: string;
+  initialRequest: string;
+  empresas: { id: string; nombre: string }[];
+  componentes: { id: string; numeroParte: string; nombre: string }[];
+  solicitudes: { id: string; codigo: string; empresaId: string; empresaNombre: string; cantidad: number; descripcion: string }[];
+}) {
+  const router = useRouter();
+  const matchedSol = solicitudes.find(
+    (s) => s.id === initialRequest || s.codigo.toUpperCase() === initialRequest.toUpperCase(),
+  );
+  const matchedPart = componentes.find(
+    (c) => c.id === initialPart || c.numeroParte.toUpperCase() === initialPart.toUpperCase(),
+  );
+
+  const [origenTipo, setOrigenTipo] = useState<'solicitud' | 'componente'>(
+    matchedSol ? 'solicitud' : 'componente',
+  );
+  const [solicitudId, setSolicitudId] = useState(matchedSol?.id ?? solicitudes[0]?.id ?? '');
+  const [componenteId, setComponenteId] = useState(matchedPart?.id ?? componentes[0]?.id ?? '');
+  const [empresaId, setEmpresaId] = useState(
+    matchedSol?.empresaId ?? empresas[0]?.id ?? '',
+  );
+  const [cantidad, setCantidad] = useState(
+    String(matchedSol?.cantidad ?? 12),
+  );
+  const [moneda, setMoneda] = useState('USD');
+  const [margenPct, setMargenPct] = useState('20');
+  const [costoMaterial, setCostoMaterial] = useState('164.48');
+  const [costoProceso, setCostoProceso] = useState('127.92');
+  const [costoOtros, setCostoOtros] = useState('73.10');
+  const [fechaPropuesta, setFechaPropuesta] = useState('2026-12-18');
+  const [referenciaEmite, setReferenciaEmite] = useState('');
+  const [supuestos, setSupuestos] = useState(
+    'Material puesto en taller central HANEX.',
+  );
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const idempotencyKeyRef = useRef<string | null>(null);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSubmitting(true);
+    setErrorMessage(null);
+
+    if (!idempotencyKeyRef.current) {
+      idempotencyKeyRef.current = crypto.randomUUID();
+    }
+
+    const origen =
+      origenTipo === 'solicitud'
+        ? {
+            tipo: 'solicitud',
+            solicitudId,
+            ...(componenteId ? { componenteId } : {}),
+          }
+        : {
+            tipo: 'componente',
+            componenteId,
+            empresaId,
+          };
+
+    const datos = {
+      cantidad: Number(cantidad),
+      moneda,
+      margenPct,
+      costos: [
+        {
+          clase: 'material',
+          concepto: 'Material base',
+          unidad: 'ud',
+          cantidadPorUnidad: '1',
+          costoUnitario: costoMaterial.trim() === '' ? null : costoMaterial.trim(),
+        },
+        {
+          clase: 'proceso',
+          concepto: 'Mecanizado y proceso',
+          unidad: 'ud',
+          cantidadPorUnidad: '1',
+          costoUnitario: costoProceso.trim() === '' ? null : costoProceso.trim(),
+        },
+        {
+          clase: 'otro',
+          concepto: 'Calidad y acabado',
+          unidad: 'ud',
+          cantidadPorUnidad: '1',
+          costoUnitario: costoOtros.trim() === '' ? null : costoOtros.trim(),
+        },
+      ],
+      supuestos: supuestos
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean),
+    };
+
+    try {
+      const response = await fetch('/api/v1/cotizaciones', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': idempotencyKeyRef.current,
+        },
+        body: JSON.stringify({
+          origen,
+          datos,
+          fechaPropuesta: fechaPropuesta || null,
+          referenciaEmite: referenciaEmite.trim() || null,
+        }),
+      });
+      const payload = (await response.json().catch(() => null)) as {
+        detail?: string;
+        data?: { cotizacion?: { codigo?: string; id?: string } };
+      } | null;
+
+      if (!response.ok || !payload?.data?.cotizacion?.id) {
+        setErrorMessage(payload?.detail ?? 'No se pudo registrar el borrador de cotización.');
+        return;
+      }
+
+      router.push('/comercial/cotizaciones/' + payload.data.cotizacion.codigo);
+      router.refresh();
+    } catch {
+      setErrorMessage('Error de conexión al crear la cotización.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <form
+      className="stack"
+      method="post"
+      onSubmit={handleSubmit}
+      onChange={() => {
+        idempotencyKeyRef.current = null;
+        setErrorMessage(null);
+      }}
+    >
+      <div className="form-grid">
+        <div className="field">
+          <label htmlFor="cot-origen-tipo">Tipo de origen</label>
+          <select
+            id="cot-origen-tipo"
+            value={origenTipo}
+            onChange={(e) => setOrigenTipo(e.target.value as 'solicitud' | 'componente')}
+          >
+            <option value="componente">Componente del catálogo</option>
+            <option value="solicitud">Solicitud recibida</option>
+          </select>
+        </div>
+
+        {origenTipo === 'solicitud' ? (
+          <div className="field">
+            <label htmlFor="cot-solicitud">Solicitud de origen</label>
+            <select
+              id="cot-solicitud"
+              value={solicitudId}
+              onChange={(e) => setSolicitudId(e.target.value)}
+              required
+            >
+              {solicitudes.map((sol) => (
+                <option key={sol.id} value={sol.id}>
+                  {sol.codigo} · {sol.empresaNombre} ({sol.cantidad} uds.)
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : (
+          <div className="field">
+            <label htmlFor="cot-empresa">Empresa cliente</label>
+            <select
+              id="cot-empresa"
+              value={empresaId}
+              onChange={(e) => setEmpresaId(e.target.value)}
+              required
+            >
+              {empresas.map((emp) => (
+                <option key={emp.id} value={emp.id}>
+                  {emp.nombre}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        <div className="field">
+          <label htmlFor="cot-componente">
+            Componente {origenTipo === 'solicitud' ? '(opcional)' : ''}
+          </label>
+          <select
+            id="cot-componente"
+            value={componenteId}
+            onChange={(e) => setComponenteId(e.target.value)}
+            required={origenTipo === 'componente'}
+          >
+            {origenTipo === 'solicitud' && <option value="">Sin componente vinculado</option>}
+            {componentes.map((comp) => (
+              <option key={comp.id} value={comp.id}>
+                {comp.numeroParte} · {comp.nombre}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="field">
+          <label htmlFor="cot-cantidad">Cantidad</label>
+          <input
+            id="cot-cantidad"
+            type="number"
+            min={1}
+            required
+            value={cantidad}
+            onChange={(e) => setCantidad(e.target.value)}
+          />
+        </div>
+
+        <div className="field">
+          <label htmlFor="cot-moneda">Moneda</label>
+          <select id="cot-moneda" value={moneda} onChange={(e) => setMoneda(e.target.value)}>
+            <option value="USD">USD</option>
+            <option value="PEN">PEN</option>
+          </select>
+        </div>
+
+        <div className="field">
+          <label htmlFor="cot-margen">Margen sobre costo (%)</label>
+          <input
+            id="cot-margen"
+            type="number"
+            min={0}
+            step="0.01"
+            required
+            value={margenPct}
+            onChange={(e) => setMargenPct(e.target.value)}
+          />
+        </div>
+
+        <div className="field">
+          <label htmlFor="cot-material">Costo material / ud.</label>
+          <input
+            id="cot-material"
+            type="number"
+            min={0}
+            step="0.01"
+            value={costoMaterial}
+            onChange={(e) => setCostoMaterial(e.target.value)}
+          />
+        </div>
+
+        <div className="field">
+          <label htmlFor="cot-proceso">Costo proceso / ud.</label>
+          <input
+            id="cot-proceso"
+            type="number"
+            min={0}
+            step="0.01"
+            value={costoProceso}
+            onChange={(e) => setCostoProceso(e.target.value)}
+          />
+        </div>
+
+        <div className="field">
+          <label htmlFor="cot-otros">Costo calidad y otros / ud.</label>
+          <input
+            id="cot-otros"
+            type="number"
+            min={0}
+            step="0.01"
+            value={costoOtros}
+            onChange={(e) => setCostoOtros(e.target.value)}
+          />
+        </div>
+
+        <div className="field">
+          <label htmlFor="cot-fecha">Fecha propuesta</label>
+          <input
+            id="cot-fecha"
+            type="date"
+            value={fechaPropuesta}
+            onChange={(e) => setFechaPropuesta(e.target.value)}
+          />
+        </div>
+
+        <div className="field">
+          <label htmlFor="cot-ref">Referencia manual de EMITE</label>
+          <input
+            id="cot-ref"
+            value={referenciaEmite}
+            placeholder="Opcional cuando existe antecedente"
+            onChange={(e) => setReferenciaEmite(e.target.value)}
+          />
+        </div>
+
+        <div className="field field--wide">
+          <label htmlFor="cot-supuestos">Supuestos iniciales</label>
+          <textarea
+            id="cot-supuestos"
+            rows={3}
+            value={supuestos}
+            onChange={(e) => setSupuestos(e.target.value)}
+          />
+        </div>
+      </div>
+
+      {errorMessage && (
+        <p className="access-error" role="alert">
+          {errorMessage}
+        </p>
+      )}
+
+      <div className="actions form-actions">
+        <button className="button button--primary" type="submit" disabled={submitting}>
+          {submitting ? (
+            <ReceiptText size={17} aria-hidden="true" />
+          ) : (
+            <Plus size={17} aria-hidden="true" />
+          )}
+          {submitting ? 'Guardando borrador...' : 'Crear borrador v1'}
+        </button>
+      </div>
+    </form>
+  );
+}

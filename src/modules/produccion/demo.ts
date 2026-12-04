@@ -19,6 +19,11 @@ export type DemoOrder = {
 
 export const orders: readonly DemoOrder[] = [
   {
+    id: 'OP-DEMO-A1', acceptedOrder: 'PED-DEMO-A1', part: 'NP-DEMO-01', piece: 'Buje cónico de prueba NP-DEMO-01', client: 'Minera Sierra Sur',
+    photo: 'buje-bronce', quantity: 50, completed: 0, phase: 'Pendiente', tone: 'neutral',
+    date: '14/12/2026', priority: 'Normal', delayed: false, note: 'Orden inicial de prueba para programación y seguimiento.',
+  },
+  {
     id: 'OP-1054', acceptedOrder: 'PED-0136', part: 'NP-2048', piece: 'Buje cónico de bronce', client: 'Minera Sierra Sur',
     photo: 'buje-miniatura', quantity: 50, completed: 31, phase: 'En mecanizado', tone: 'accent',
     date: '04/12/2026', priority: 'Alta', delayed: true, note: 'Revisar herramental antes de continuar el lote.',

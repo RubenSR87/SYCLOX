@@ -1,13 +1,27 @@
 'use client';
 
 import {
-  ArrowRightLeft, Boxes, ClipboardList, Factory, FileText, Gauge, LayoutDashboard, ListChecks,
-  LogOut, Menu, Package, PanelsTopLeft, ShieldCheck, Truck, Wrench,
+  ArrowRightLeft,
+  Boxes,
+  ClipboardList,
+  Factory,
+  FileText,
+  Gauge,
+  LayoutDashboard,
+  ListChecks,
+  LogOut,
+  Menu,
+  Package,
+  PanelsTopLeft,
+  ShieldCheck,
+  Truck,
+  Wrench,
 } from 'lucide-react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
+import type { SesionPublica } from '@/server/auth/actor';
 import { Brand } from './brand';
 
 const internalLinks = [
@@ -35,26 +49,69 @@ function isCurrent(pathname: string, href: string) {
   return pathname === href || (href !== '/portal' && pathname.startsWith(href + '/'));
 }
 
-export function WorkspaceShell({ mode, children }: { mode: 'internal' | 'portal'; children: ReactNode }) {
+function getInitials(nombre: string): string {
+  const words = nombre.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return 'HX';
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return (words[0][0] + words[1][0]).toUpperCase();
+}
+
+export function WorkspaceShell({
+  mode,
+  session,
+  children,
+}: {
+  mode: 'internal' | 'portal';
+  session?: SesionPublica;
+  children: ReactNode;
+}) {
   const pathname = usePathname();
+  const router = useRouter();
   const [openAt, setOpenAt] = useState<string | null>(null);
+  const [signingOut, setSigningOut] = useState(false);
+
   const portal = mode === 'portal';
   const links = portal ? portalLinks : internalLinks;
   const home = portal ? '/portal' : '/inicio';
   const label = portal ? 'Portal cliente' : 'Centro de operaciones';
   const current = links.find((link) => isCurrent(pathname, link.href));
-  const fastLinks = portal ? portalLinks : [
-    internalLinks[0], internalLinks[3], internalLinks[1], internalLinks[2], internalLinks[4],
-  ];
+  const fastLinks = portal
+    ? portalLinks
+    : [internalLinks[0], internalLinks[3], internalLinks[1], internalLinks[2], internalLinks[4]];
   const menuOpen = openAt === pathname;
+
+  const actorName = session?.usuario.nombre ?? (portal ? 'Cliente autorizado' : 'Personal interno');
+  const scopeTag = portal
+    ? session?.empresa?.nombre ?? 'Empresa cliente'
+    : 'Sesión activa';
+  const initials = session ? getInitials(session.usuario.nombre) : portal ? 'CL' : 'HX';
+
+  async function handleSignOut() {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await fetch('/api/auth/sign-out', { method: 'POST' });
+    } finally {
+      setOpenAt(null);
+      router.push('/acceso');
+      router.refresh();
+      setSigningOut(false);
+    }
+  }
 
   function navLink(item: NavItem, compact = false) {
     const Icon = item.icon;
     const active = isCurrent(pathname, item.href);
     const href = compact && item.href === '/produccion' ? '/produccion/planta' : item.href;
     return (
-      <Link href={href} key={item.href} className="nav-link" data-active={active} aria-current={active ? 'page' : undefined}
-        onClick={() => setOpenAt(null)}>
+      <Link
+        href={href}
+        key={item.href}
+        className="nav-link"
+        data-active={active}
+        aria-current={active ? 'page' : undefined}
+        onClick={() => setOpenAt(null)}
+      >
         <Icon size={20} aria-hidden="true" />
         <span>{compact && 'short' in item ? item.short : item.label}</span>
       </Link>
@@ -63,48 +120,93 @@ export function WorkspaceShell({ mode, children }: { mode: 'internal' | 'portal'
 
   return (
     <div className="app-shell">
-      <a href="#contenido" className="skip-link">Saltar al contenido</a>
+      <a href="#contenido" className="skip-link">
+        Saltar al contenido
+      </a>
       <aside className="sidebar">
         <Brand href={home} />
         <nav aria-label={portal ? 'Portal cliente' : 'Navegación interna'}>
           {links.map((item) => navLink(item))}
         </nav>
         <div className="sidebar-foot">
-          <Link href={portal ? '/inicio' : '/portal'} className="sidebar-link">
-            <ArrowRightLeft size={17} aria-hidden="true" />{portal ? 'Vista interna' : 'Vista del cliente'}
-          </Link>
-          <Link href="/acceso" className="sidebar-link"><LogOut size={17} aria-hidden="true" />Salir de la demo</Link>
+          {!session && (
+            <Link href={portal ? '/inicio' : '/portal'} className="sidebar-link">
+              <ArrowRightLeft size={17} aria-hidden="true" />
+              {portal ? 'Vista interna' : 'Vista del cliente'}
+            </Link>
+          )}
+          <button
+            type="button"
+            className="sidebar-link"
+            style={{ background: 'transparent', border: 0, textAlign: 'left', width: '100%' }}
+            onClick={handleSignOut}
+            disabled={signingOut}
+          >
+            <LogOut size={17} aria-hidden="true" />
+            {signingOut ? 'Cerrando sesión...' : 'Cerrar sesión'}
+          </button>
         </div>
       </aside>
       <div className="shell-content">
         <header className="topbar">
           <div className="topbar-title">
             <PanelsTopLeft size={16} aria-hidden="true" />
-            <span>{label}</span><span className="breadcrumb-divider">/</span><strong>{current?.label ?? 'Inicio'}</strong>
+            <span>{label}</span>
+            <span className="breadcrumb-divider">/</span>
+            <strong>{current?.label ?? 'Inicio'}</strong>
           </div>
-          <div className="mobile-brand"><Brand href={home} /></div>
+          <div className="mobile-brand">
+            <Brand href={home} />
+          </div>
           <div className="topbar-right">
-            <span className="demo-tag"><span aria-hidden="true" />Datos de ejemplo</span>
-            <span className="avatar" title={portal ? 'Cliente de ejemplo' : 'Supervisor de ejemplo'}>{portal ? 'CL' : 'CM'}</span>
-            <button type="button" className="mobile-menu-button icon-button" aria-label="Todas las secciones"
-              aria-expanded={menuOpen} aria-controls="mobile-sections"
-              onClick={() => setOpenAt(menuOpen ? null : pathname)}>
+            <span className="demo-tag">
+              <span aria-hidden="true" />
+              {scopeTag}
+            </span>
+            <span className="avatar" title={actorName}>
+              {initials}
+            </span>
+            <button
+              type="button"
+              className="mobile-menu-button icon-button"
+              aria-label="Todas las secciones"
+              aria-expanded={menuOpen}
+              aria-controls="mobile-sections"
+              onClick={() => setOpenAt(menuOpen ? null : pathname)}
+            >
               <Menu size={21} aria-hidden="true" />
             </button>
           </div>
         </header>
         {menuOpen && (
-          <nav id="mobile-sections" className="mobile-menu" aria-label="Todas las secciones"
-            onKeyDown={(event) => { if (event.key === 'Escape') setOpenAt(null); }}>
+          <nav
+            id="mobile-sections"
+            className="mobile-menu"
+            aria-label="Todas las secciones"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') setOpenAt(null);
+            }}
+          >
             {links.map((item) => navLink(item))}
-            <Link className="nav-link" href={portal ? '/inicio' : '/portal'}>
-              <ArrowRightLeft size={20} aria-hidden="true" />{portal ? 'Vista interna' : 'Vista del cliente'}
-            </Link>
-            <Link className="nav-link" href="/acceso"><LogOut size={20} aria-hidden="true" />Salir de la demo</Link>
+            <button
+              type="button"
+              className="nav-link"
+              style={{ background: 'transparent', border: 0, textAlign: 'left', width: '100%' }}
+              onClick={handleSignOut}
+              disabled={signingOut}
+            >
+              <LogOut size={20} aria-hidden="true" />
+              {signingOut ? 'Cerrando sesión...' : 'Cerrar sesión'}
+            </button>
           </nav>
         )}
-        <main className="main-content" id="contenido" tabIndex={-1}>{children}</main>
-        <footer className="shell-footer"><Gauge size={15} aria-hidden="true" />SYCLOX · Prototipo de HANEX</footer>
+        <main className="main-content" id="contenido" tabIndex={-1}>
+          {children}
+        </main>
+        <footer className="shell-footer">
+          <Gauge size={15} aria-hidden="true" />
+          SYCLOX · Plataforma industrial HANEX
+        </footer>
       </div>
       <nav className="bottom-nav" aria-label="Navegación rápida">
         {fastLinks.map((item) => navLink(item, true))}

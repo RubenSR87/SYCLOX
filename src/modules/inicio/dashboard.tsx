@@ -1,102 +1,247 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { AlertTriangle, ArrowRight, Boxes, CalendarClock, CheckCircle2, ClipboardList, Factory, Gauge, Plus, ShieldCheck, Workflow } from 'lucide-react';
-import { OrderCollection } from '@/modules/produccion/order-collection';
-import { orders } from '@/modules/produccion/demo';
-import { ButtonLink, Callout, PageHeading, Panel, Progress, Status, type Tone } from '@/ui/primitives';
+import {
+  AlertTriangle,
+  ArrowRight,
+  Boxes,
+  CalendarClock,
+  CheckCircle2,
+  ClipboardList,
+  Factory,
+  Gauge,
+  Plus,
+  ShieldCheck,
+  Workflow,
+} from 'lucide-react';
+import { fromOrdenListadoItem, OrderCollection } from '@/modules/produccion/order-collection';
+import {
+  ButtonLink,
+  Callout,
+  EmptyState,
+  PageHeading,
+  Panel,
+  Progress,
+  Status,
+  type Tone,
+} from '@/ui/primitives';
+import type { ResumenOperativo } from './dashboard-service';
 
-const metrics = [
-  { label: 'Órdenes activas', value: '18', note: 'Órdenes registradas', indicator: 84, tone: 'neutral', icon: ClipboardList },
-  { label: 'En producción', value: '11', note: '61% de las activas', indicator: 61, tone: 'good', icon: Factory },
-  { label: 'Con atraso', value: '02', note: 'Revisar prioridades', indicator: 24, tone: 'danger', icon: AlertTriangle },
-  { label: 'Componentes', value: '420', note: 'Catálogo técnico', indicator: 100, tone: 'neutral', icon: Boxes },
-  { label: 'Carga programada', value: '85%', note: 'Área de mecanizado', indicator: 85, tone: 'accent', icon: Gauge },
-  { label: 'Inspecciones', value: '01', note: 'Lote por inspeccionar', indicator: 35, tone: 'warning', icon: ShieldCheck },
-] as const;
+export function Dashboard({
+  resumen,
+  actorNombre,
+}: {
+  resumen: ResumenOperativo;
+  actorNombre: string;
+}) {
+  const t = resumen.totalesPorEstado;
+  const activeRatio = t.activas > 0 ? Math.round((t.en_produccion / t.activas) * 100) : 0;
 
-const phases = [
-  ['4', 'Preparación', 'Corte'],
-  ['7', 'Mecanizado', 'Tornos CNC'],
-  ['3', 'Térmico', 'Revenido'],
-  ['2', 'Acabado', 'Rectificado'],
-  ['2', 'Calidad', 'Metrología'],
-] as const;
+  const metrics = [
+    {
+      label: 'Órdenes activas',
+      value: String(t.activas).padStart(2, '0'),
+      note: 'Órdenes abiertas en ámbito',
+      indicator: t.activas > 0 ? 100 : 0,
+      tone: 'neutral',
+      icon: ClipboardList,
+    },
+    {
+      label: 'En producción',
+      value: String(t.en_produccion).padStart(2, '0'),
+      note: t.activas > 0 ? `${activeRatio}% de las activas` : 'Sin órdenes activas',
+      indicator: activeRatio,
+      tone: 'good',
+      icon: Factory,
+    },
+    {
+      label: 'Pendientes',
+      value: String(t.pendiente).padStart(2, '0'),
+      note: 'Por programar en planta',
+      indicator: t.activas > 0 ? Math.round((t.pendiente / t.activas) * 100) : 0,
+      tone: t.pendiente > 0 ? 'warning' : 'neutral',
+      icon: AlertTriangle,
+    },
+    {
+      label: 'Componentes',
+      value: String(t.totalComponentes).padStart(2, '0'),
+      note: 'Catálogo técnico',
+      indicator: t.totalComponentes > 0 ? 100 : 0,
+      tone: 'neutral',
+      icon: Boxes,
+    },
+    {
+      label: 'Carga programada',
+      value: `${t.cargaProgramadaPct}%`,
+      note: 'Órdenes con ruta asignada',
+      indicator: t.cargaProgramadaPct,
+      tone: 'accent',
+      icon: Gauge,
+    },
+    {
+      label: 'Calidad abierta',
+      value: String(t.inspeccionesPendientes).padStart(2, '0'),
+      note: 'Observadas o no conformes',
+      indicator: t.inspeccionesPendientes > 0 ? 50 : 0,
+      tone: t.inspeccionesPendientes > 0 ? 'danger' : 'good',
+      icon: ShieldCheck,
+    },
+  ] as const;
 
-const filters = [
-  { title: 'Todas (3)', value: '' },
-  { title: 'Con atraso (1)', value: 'atraso' },
-  { title: 'En mecanizado (1)', value: 'mecanizado' },
-] as const;
+  const orderEntries = resumen.ordenesPrioritarias.map(fromOrdenListadoItem);
+  const selectedTurnoName = resumen.filtros.turnoId
+    ? resumen.turnosDisponibles.find((x) => x.id === resumen.filtros.turnoId)?.nombre ??
+      resumen.filtros.turnoId
+    : 'Todos los turnos';
 
-export function Dashboard({ filter = '' }: { filter?: string }) {
-  const selected = filters.some((item) => item.value === filter) ? filter : '';
-  const visible = orders.filter((order) => selected === '' ||
-    (selected === 'atraso' && order.delayed) || (selected === 'mecanizado' && order.phase === 'En mecanizado'));
   return (
     <>
-      <PageHeading title="Dashboard de producción" description="Supervisor de producción · Turno mañana">
-        <ButtonLink href="/produccion/planta" icon={Factory}>Trabajo en planta</ButtonLink>
-        <ButtonLink href="/produccion/nueva-orden" icon={Plus} variant="primary">Nueva orden</ButtonLink>
+      <PageHeading
+        title="Dashboard de producción"
+        description={`${actorNombre} · ${selectedTurnoName}`}
+      >
+        <ButtonLink href="/produccion/planta" icon={Factory}>
+          Trabajo en planta
+        </ButtonLink>
+        <ButtonLink href="/produccion/nueva-orden" icon={Plus} variant="primary">
+          Nueva orden
+        </ButtonLink>
       </PageHeading>
       <div className="stack">
         <section className="image-banner">
-          <Image src="/media/stitch/taller-escritorio.webp" alt="" fill sizes="(max-width: 980px) 100vw, 82vw" preload />
+          <Image
+            src="/media/stitch/taller-escritorio.webp"
+            alt=""
+            fill
+            sizes="(max-width: 980px) 100vw, 82vw"
+            preload
+          />
           <div>
             <p className="eyebrow">Centro de operaciones</p>
             <h2>Línea de mecanizado pesado</h2>
-            <p>Tornos CNC y mandrinadoras · Taller central</p>
+            <p>Tornos CNC y mandrinadoras · Taller central HANEX</p>
           </div>
-          <div className="banner-meta"><span>Órdenes activas</span><strong>18</strong></div>
+          <div className="banner-meta">
+            <span>Órdenes activas</span>
+            <strong>{t.activas}</strong>
+          </div>
         </section>
+
+        <Panel title="Filtros operativos" icon={Gauge}>
+          <div className="panel-body">
+            <form action="/inicio" className="filter-form">
+              <div className="field">
+                <label htmlFor="dash-fecha">Fecha programada</label>
+                <input
+                  id="dash-fecha"
+                  name="fecha"
+                  type="date"
+                  defaultValue={resumen.filtros.fecha ?? ''}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="dash-turno">Turno</label>
+                <select id="dash-turno" name="turnoId" defaultValue={resumen.filtros.turnoId ?? ''}>
+                  <option value="">Todos los turnos</option>
+                  {resumen.turnosDisponibles.map((turno) => (
+                    <option key={turno.id} value={turno.id}>
+                      {turno.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="dash-prioridad">Prioridad</label>
+                <select
+                  id="dash-prioridad"
+                  name="prioridad"
+                  defaultValue={resumen.filtros.prioridad ?? ''}
+                >
+                  <option value="">Todas</option>
+                  <option value="alta">Alta</option>
+                  <option value="normal">Normal</option>
+                </select>
+              </div>
+              <button className="button button--dark" type="submit">
+                Aplicar filtros
+              </button>
+            </form>
+          </div>
+        </Panel>
+
         <section aria-labelledby="matriz">
           <div className="section-heading">
             <h2 id="matriz">Matriz de planta</h2>
-            <span className="mono muted small">TURNO 01</span>
+            <span className="mono muted small">{selectedTurnoName.toUpperCase()}</span>
           </div>
           <div className="metric-grid">
             {metrics.map(({ label, value, note, indicator, tone, icon: Icon }) => (
               <article className={'metric metric--' + tone} key={label}>
-                <div className="metric-head"><span className="metric-label">{label}</span><Icon size={15} aria-hidden="true" /></div>
+                <div className="metric-head">
+                  <span className="metric-label">{label}</span>
+                  <Icon size={15} aria-hidden="true" />
+                </div>
                 <strong className="metric-value">{value}</strong>
                 <p className="metric-note">{note}</p>
-                <Progress label={label + ', indicador de ejemplo'} value={indicator} tone={tone as Tone} />
+                <Progress label={label} value={indicator} tone={tone as Tone} />
               </article>
             ))}
           </div>
         </section>
-        <Panel title="Secuencia de producción" icon={Workflow} tools={<span className="mono muted small">18 ÓRDENES</span>}>
+
+        <Panel
+          title="Secuencia de producción"
+          icon={Workflow}
+          tools={<span className="mono muted small">{t.activas} ACTIVAS</span>}
+        >
           <ol className="pipeline">
-            {phases.map(([count, name, description]) => (
-              <li key={name} data-active={name === 'Mecanizado'}>
-                <span className="stage-count">{count}</span><div><strong>{name}</strong><small>{description}</small></div>
+            {resumen.etapas.map((etapa) => (
+              <li key={etapa.id} data-active={etapa.activa}>
+                <span className="stage-count">{etapa.cantidad}</span>
+                <div>
+                  <strong>{etapa.nombre}</strong>
+                  <small>{etapa.detalle}</small>
+                </div>
               </li>
             ))}
           </ol>
         </Panel>
+
         <div className="columns">
-          <Panel title="Órdenes prioritarias" icon={ClipboardList} tools={<Status>{visible.length} ejemplos</Status>}>
+          <Panel
+            title="Órdenes prioritarias"
+            icon={ClipboardList}
+            tools={<Status>{orderEntries.length} visibles</Status>}
+          >
+            <OrderCollection items={orderEntries} />
             <div className="panel-body">
-              <nav className="tabs" aria-label="Filtrar órdenes prioritarias">
-                {filters.map((item) => (
-                  <Link className="tab" key={item.title} href={item.value ? '/inicio?filtro=' + item.value : '/inicio'}
-                    scroll={false} aria-current={selected === item.value ? 'true' : undefined}>{item.title}</Link>
-                ))}
-              </nav>
+              <ButtonLink href="/produccion" variant="quiet" icon={ArrowRight}>
+                Ver todas las órdenes
+              </ButtonLink>
             </div>
-            <OrderCollection items={visible} />
-            <div className="panel-body"><ButtonLink href="/produccion" variant="quiet" icon={ArrowRight}>Ver todas las órdenes</ButtonLink></div>
           </Panel>
-          <Panel title="Incidencias de piso" icon={CalendarClock}>
-            <div className="incident-stack">
-              <Callout title="Torno CNC-02 · Herramental" icon={AlertTriangle}>
-                <p>Revisar desgaste del inserto antes de reanudar el mecanizado de OP-1054.</p>
-                <Link href="/produccion/OP-1054" className="text-link">Ver orden</Link>
-              </Callout>
-              <Callout title="Control CMM conforme" tone="good" icon={CheckCircle2}>
-                <p>Se registró la conformidad dimensional del lote inspeccionado de OP-1052.</p>
-                <Link href="/calidad/OP-1052" className="text-link">Ver inspección</Link>
-              </Callout>
-            </div>
+
+          <Panel title="Eventos recientes de planta" icon={CalendarClock}>
+            {resumen.eventos.length ? (
+              <div className="incident-stack">
+                {resumen.eventos.map((ev) => (
+                  <Callout
+                    key={ev.id}
+                    title={ev.titulo}
+                    tone={ev.tono}
+                    icon={ev.tono === 'good' ? CheckCircle2 : AlertTriangle}
+                  >
+                    <p>{ev.descripcion}</p>
+                    <Link href={ev.enlace} className="text-link">
+                      {ev.etiquetaEnlace}
+                    </Link>
+                  </Callout>
+                ))}
+              </div>
+            ) : (
+              <EmptyState title="Sin eventos en este filtro">
+                No existen registros de avance para la fecha o turno seleccionado.
+              </EmptyState>
+            )}
           </Panel>
         </div>
       </div>

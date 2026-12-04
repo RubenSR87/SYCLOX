@@ -1,111 +1,545 @@
 'use client';
 
 import Image from 'next/image';
-import { ChevronDown, CircleAlert, ClipboardCheck, Coins, FileCheck2, Send, Settings2, Warehouse } from 'lucide-react';
-import { useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import {
+  AlertTriangle,
+  ChevronDown,
+  CircleAlert,
+  ClipboardCheck,
+  Coins,
+  FileCheck2,
+  History,
+  Send,
+  Settings2,
+  Warehouse,
+} from 'lucide-react';
+import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Callout, DataCells, PageHeading, Panel, Status } from '@/ui/primitives';
-import { draft } from './demo';
+import type { LineaCostoEntrada, ResultadoCalculo, VersionCotizacionRecord } from '@/server/db/types';
+import { Callout, DataCells, PageHeading, Panel, Status, type Tone } from '@/ui/primitives';
+import type { CotizacionDetalle } from './quote-service';
 
-const currency = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const money = (cents: number) => 'US$ ' + currency.format(cents / 100);
+function formatMoney(value: string | null, moneda: string): string {
+  if (value === null) return 'Pendiente';
+  const num = Number(value);
+  const formatted = Number.isFinite(num)
+    ? new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(num)
+    : value;
+  return `${moneda} ${formatted}`;
+}
 
-export function QuoteEditor() {
-  const [marginValue, setMargin] = useState('20.0');
-  const [message, setMessage] = useState('');
-  const margin = Number(marginValue);
-  const validMargin = marginValue.trim() !== '' && Number.isFinite(margin) && margin >= 0 && margin <= 100;
-  const unitCents = validMargin ? Math.round(draft.baseCents * (1 + margin / 100)) : null;
+function estadoTone(estado: VersionCotizacionRecord['estado']): { label: string; tone: Tone } {
+  switch (estado) {
+    case 'borrador':
+      return { label: 'Borrador', tone: 'accent' };
+    case 'pendiente_revision':
+      return { label: 'En revisión', tone: 'warning' };
+    case 'aprobada':
+      return { label: 'Aprobada', tone: 'good' };
+    case 'observada':
+      return { label: 'Observada', tone: 'warning' };
+    case 'rechazada':
+      return { label: 'Rechazada', tone: 'danger' };
+  }
+}
 
-  function simulate(event: FormEvent<HTMLFormElement>) {
+export function QuoteEditor({
+  cotizacion,
+  version,
+  componente,
+}: {
+  cotizacion: CotizacionDetalle;
+  version: VersionCotizacionRecord;
+  componente: { numeroParte: string; nombre: string; foto: string } | null;
+}) {
+  const router = useRouter();
+  const isHistoricalView = version.id !== cotizacion.versionActualId;
+  const statusInfo = estadoTone(version.estado);
+
+  const [cantidad, setCantidad] = useState(String(version.datos.cantidad));
+  const [margenValue, setMargenValue] = useState(version.datos.margenPct);
+  const [fechaPropuesta, setFechaPropuesta] = useState(version.fechaPropuesta ?? '');
+  const [costos, setCostos] = useState<LineaCostoEntrada[]>(version.datos.costos);
+  const [supuestosText, setSupuestosText] = useState(version.datos.supuestos.join('\n'));
+  const [calculo, setCalculo] = useState<ResultadoCalculo>(version.calculo);
+  const [busy, setBusy] = useState<'calc' | 'save' | 'review' | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const saveIdemRef = useRef<string | null>(null);
+  const reviewIdemRef = useRef<string | null>(null);
+
+  function buildDatosPayload() {
+    return {
+      cantidad: Number(cantidad),
+      moneda: version.datos.moneda,
+      margenPct: margenValue,
+      costos: costos.map((line) => ({
+        ...line,
+        costoUnitario:
+          line.costoUnitario === null || line.costoUnitario.trim() === ''
+            ? null
+            : line.costoUnitario.trim(),
+      })),
+      supuestos: supuestosText
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    };
+  }
+
+  async function handleRecalculate() {
+    setBusy('calc');
+    setErrorMessage(null);
+    setMessage(null);
+
+    try {
+      const response = await fetch('/api/v1/cotizaciones/calcular', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          origen: cotizacion.origen,
+          datos: buildDatosPayload(),
+        }),
+      });
+      const payload = (await response.json().catch(() => null)) as {
+        detail?: string;
+        data?: ResultadoCalculo;
+      } | null;
+
+      if (!response.ok || !payload?.data) {
+        setErrorMessage(payload?.detail ?? 'No se pudo recalcular la cotización.');
+        return;
+      }
+
+      setCalculo(payload.data);
+      setMessage('Cálculo preliminar actualizado desde el servidor.');
+    } catch {
+      setErrorMessage('Error de conexión al calcular.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handleSaveNewVersion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const native = event.nativeEvent as SubmitEvent;
     const submitter = native.submitter as HTMLButtonElement | null;
-    setMessage(submitter?.value === 'draft'
-      ? 'Borrador simulado. Los cambios quedan en esta vista.'
-      : 'Envío a revisión simulado. La versión de ejemplo sigue sin aprobación.');
+    if (submitter?.value === 'review') {
+      await handleSendToReview();
+      return;
+    }
+
+    setBusy('save');
+    setErrorMessage(null);
+    setMessage(null);
+
+    if (!saveIdemRef.current) {
+      saveIdemRef.current = crypto.randomUUID();
+    }
+
+    try {
+      const response = await fetch(`/api/v1/cotizaciones/${cotizacion.id}/versiones`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': saveIdemRef.current,
+        },
+        body: JSON.stringify({
+          versionBaseId: cotizacion.versionActualId,
+          datos: buildDatosPayload(),
+          fechaPropuesta: fechaPropuesta || null,
+        }),
+      });
+      const payload = (await response.json().catch(() => null)) as {
+        detail?: string;
+        data?: VersionCotizacionRecord;
+      } | null;
+
+      if (!response.ok || !payload?.data) {
+        setErrorMessage(payload?.detail ?? 'No se pudo guardar la nueva versión.');
+        return;
+      }
+
+      saveIdemRef.current = null;
+      setCalculo(payload.data.calculo);
+      setMessage(`Versión ${payload.data.numero} guardada como borrador.`);
+      router.push(`/comercial/cotizaciones/${cotizacion.codigo}?version=${payload.data.id}`);
+      router.refresh();
+    } catch {
+      setErrorMessage('Error de conexión al guardar la versión.');
+    } finally {
+      setBusy(null);
+    }
   }
+
+  async function handleSendToReview() {
+    setBusy('review');
+    setErrorMessage(null);
+    setMessage(null);
+
+    if (!reviewIdemRef.current) {
+      reviewIdemRef.current = crypto.randomUUID();
+    }
+
+    try {
+      const response = await fetch(
+        `/api/v1/cotizaciones/${cotizacion.id}/versiones/${version.id}/envios-a-revision`,
+        {
+          method: 'POST',
+          headers: {
+            'Idempotency-Key': reviewIdemRef.current,
+          },
+        },
+      );
+      const payload = (await response.json().catch(() => null)) as {
+        detail?: string;
+        data?: { versionId: string; estado: string };
+      } | null;
+
+      if (!response.ok) {
+        setErrorMessage(payload?.detail ?? 'No se pudo enviar la versión a revisión.');
+        return;
+      }
+
+      reviewIdemRef.current = null;
+      setMessage(`Versión ${version.numero} enviada a revisión humana.`);
+      router.refresh();
+    } catch {
+      setErrorMessage('Error de conexión al enviar a revisión.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  function updateLineCost(index: number, nextCost: string) {
+    saveIdemRef.current = null;
+    setCostos((prev) =>
+      prev.map((line, i) => (i === index ? { ...line, costoUnitario: nextCost } : line)),
+    );
+  }
+
+  const pieceTitle = componente?.nombre ?? 'Requerimiento sin componente vinculado';
+  const piecePart = componente?.numeroParte ?? cotizacion.codigo;
+  const piecePhoto = componente?.foto ?? 'pieza-cotizacion';
 
   return (
     <>
-      <PageHeading title="Preparar cotización" eyebrow={draft.id} description={draft.company + ' · Operación de molienda'}>
-        <Status tone="accent">Borrador</Status><span className="mono muted small">Versión {draft.version} · Sin aprobación</span>
+      <PageHeading
+        title="Preparar cotización"
+        eyebrow={cotizacion.codigo}
+        description={`${cotizacion.empresaNombre}${cotizacion.referenciaEmite ? ' · ' + cotizacion.referenciaEmite : ''}`}
+      >
+        <Status tone={statusInfo.tone}>{statusInfo.label}</Status>
+        <span className="mono muted small">
+          Versión {version.numero} · {isHistoricalView ? 'Revisión histórica' : 'Vigente'}
+        </span>
       </PageHeading>
       <div className="stack">
+        {isHistoricalView && (
+          <Callout title="Visualizando una revisión anterior" tone="warning" icon={History}>
+            Estás consultando la versión {version.numero}. La versión vigente actual es otra; puedes{' '}
+            <Link className="text-link" href={`/comercial/cotizaciones/${cotizacion.codigo}`}>
+              volver a la versión vigente
+            </Link>
+            .
+          </Callout>
+        )}
+
         <Callout title="Revisión humana obligatoria" icon={CircleAlert}>
           La versión requiere aprobación de precio y fecha antes de publicarse al cliente.
         </Callout>
+
+        {calculo.advertencias.length > 0 && (
+          <Callout
+            title="Advertencias del cálculo preliminar"
+            tone={calculo.advertencias.some((a) => a.bloqueaAprobacion) ? 'danger' : 'warning'}
+            icon={AlertTriangle}
+          >
+            <ul className="stack" style={{ gap: '4px', paddingLeft: '16px' }}>
+              {calculo.advertencias.map((adv, idx) => (
+                <li key={`${adv.codigo}-${idx}`}>
+                  <strong style={{ display: 'inline' }}>{adv.codigo}</strong>: {adv.mensaje}{' '}
+                  {adv.bloqueaAprobacion ? '(Bloquea aprobación)' : '(Informativa)'}
+                </li>
+              ))}
+            </ul>
+          </Callout>
+        )}
+
         <div className="columns columns--balanced">
           <div className="stack">
-            <Panel title="Solicitud y componente" icon={Warehouse}>
+            <Panel title="Origen y componente" icon={Warehouse}>
               <div className="panel-body">
                 <div className="quote-hero">
-                  <Image src="/media/stitch/pieza-cotizacion.webp" alt="" fill sizes="(max-width: 980px) 100vw, 48vw" />
-                  <Status tone="accent">{draft.part}</Status><h3>{draft.piece}</h3>
+                  <Image
+                    src={`/media/stitch/${piecePhoto}.webp`}
+                    alt=""
+                    fill
+                    sizes="(max-width: 980px) 100vw, 48vw"
+                  />
+                  <Status tone="accent">{piecePart}</Status>
+                  <h3>{pieceTitle}</h3>
                 </div>
-                <DataCells items={[
-                  { label: 'Cliente', value: draft.company },
-                  { label: 'Cantidad solicitada', value: draft.quantity + ' unidades' },
-                  { label: 'Plazo requerido', value: draft.days + ' días' },
-                ]} />
+                <DataCells
+                  items={[
+                    { label: 'Cliente', value: cotizacion.empresaNombre },
+                    { label: 'Cantidad solicitada', value: `${cantidad} unidades` },
+                    {
+                      label: 'Origen',
+                      value:
+                        cotizacion.origen.tipo === 'solicitud'
+                          ? cotizacion.origen.solicitudId
+                          : cotizacion.origen.componenteId,
+                    },
+                  ]}
+                />
               </div>
             </Panel>
-            <Panel title="Antecedente seleccionado" icon={ClipboardCheck} tools={<Status>Selección manual</Status>}>
-              <div className="panel-body stack">
-                <p><strong className="code">NP-2048</strong> · Buje cónico de bronce, referencia de taller</p>
-                <DataCells items={[
-                  { label: 'Costo histórico', value: money(34_000), note: 'por unidad' },
-                  { label: 'Tiempo por pieza', value: '4.8 h', note: 'mecanizado' },
-                  { label: 'Origen', value: '2025-Q3', note: 'registro de ejemplo' },
-                ]} />
-              </div>
+
+            <Panel title="Historial de versiones" icon={ClipboardCheck}>
+              <ul className="records">
+                {cotizacion.versiones.map((v) => {
+                  const tone = estadoTone(v.estado);
+                  const active = v.id === version.id;
+                  return (
+                    <li key={v.id}>
+                      <div className="record-copy">
+                        <strong className="code">
+                          Versión {v.numero} {active ? '(abierta)' : ''}
+                        </strong>
+                        <p>
+                          {formatMoney(v.importeTotal, v.moneda)} · Fecha:{' '}
+                          {v.fechaPropuesta ?? 'Sin confirmar'}
+                        </p>
+                      </div>
+                      <div className="record-actions">
+                        <Status tone={tone.tone}>{tone.label}</Status>
+                        {!active && (
+                          <Link
+                            className="button button--quiet"
+                            href={`/comercial/cotizaciones/${cotizacion.codigo}?version=${v.id}`}
+                          >
+                            Ver v{v.numero}
+                          </Link>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
             </Panel>
-            <Panel title="Estimación sugerida" icon={Coins} tools={<Status tone="warning">Preliminar</Status>}>
+
+            <Panel
+              title="Desglose de costos por unidad"
+              icon={Coins}
+              tools={<Status tone="warning">{calculo.moneda}</Status>}
+            >
               <div className="panel-body stack">
-                <DataCells items={[
-                  { label: 'Costo base', value: money(draft.baseCents), note: 'por unidad' },
-                  { label: 'Tiempo de taller', value: '58.0 h', note: 'lote completo' },
-                ]} />
-                <div>
-                  <div className="section-heading"><strong>Desglose unitario</strong><span className="mono muted small">USD</span></div>
-                  <div className="cost-chart" aria-hidden="true"><span /><span /><span /></div>
-                  <ul className="cost-legend">
-                    {draft.breakdown.map(({ label, cents }) => <li key={label}><span>{label}</span><strong>{money(cents)}</strong></li>)}
-                  </ul>
-                </div>
+                <DataCells
+                  items={[
+                    {
+                      label: 'Costo unitario total',
+                      value: formatMoney(calculo.costoUnitario, calculo.moneda),
+                      note:
+                        calculo.costoUnitario === null
+                          ? `Parcial conocido: ${formatMoney(calculo.costoParcialConocido, calculo.moneda)}`
+                          : 'Por unidad',
+                    },
+                    {
+                      label: 'Fecha cálculo',
+                      value: calculo.fechaCalculo,
+                    },
+                  ]}
+                />
+                <ul className="records">
+                  {costos.map((line, index) => (
+                    <li key={`${line.concepto}-${index}`}>
+                      <div className="record-copy">
+                        <strong>
+                          {line.concepto} ({line.clase})
+                        </strong>
+                        <p>
+                          {line.cantidadPorUnidad} {line.unidad}/ud. · Subtotal:{' '}
+                          {formatMoney(
+                            calculo.desglose[index]?.subtotalPorUnidad ?? null,
+                            calculo.moneda,
+                          )}
+                        </p>
+                      </div>
+                      <div className="field" style={{ width: '140px' }}>
+                        <label htmlFor={`cost-${index}`} className="sr-only">
+                          Costo unitario de {line.concepto}
+                        </label>
+                        <input
+                          id={`cost-${index}`}
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          value={line.costoUnitario ?? ''}
+                          placeholder="Pendiente"
+                          onChange={(e) => updateLineCost(index, e.target.value)}
+                        />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
                 <details className="accordion">
-                  <summary><Settings2 size={16} aria-hidden="true" />Ver supuestos técnicos<ChevronDown size={17} aria-hidden="true" /></summary>
-                  <div>Los importes de referencia contemplan material, horas de mecanizado y tratamiento. El especialista revisará la fecha, las cantidades y el costo vigente antes de aprobar.</div>
+                  <summary>
+                    <Settings2 size={16} aria-hidden="true" />
+                    Ver supuestos técnicos
+                    <ChevronDown size={17} aria-hidden="true" />
+                  </summary>
+                  <div>
+                    <textarea
+                      aria-label="Supuestos técnicos"
+                      rows={3}
+                      value={supuestosText}
+                      onChange={(e) => {
+                        saveIdemRef.current = null;
+                        setSupuestosText(e.target.value);
+                      }}
+                    />
+                  </div>
                 </details>
               </div>
             </Panel>
+
             <Panel title="Ajuste por el especialista" icon={Settings2}>
               <div className="panel-body">
-                <form id="quote-form" className="form-grid" method="post" onSubmit={simulate} onChange={() => setMessage('')}>
-                  <div className="field"><label htmlFor="quote-margin">Margen sobre costo (%)</label><input id="quote-margin" type="number" min={0} max={100} step={0.1} required value={marginValue} onChange={(event) => setMargin(event.target.value)} /></div>
-                  <div className="field"><label htmlFor="quote-price">Precio unitario preliminar</label><input id="quote-price" value={unitCents === null ? 'Pendiente' : money(unitCents)} readOnly /></div>
-                  <div className="field"><label htmlFor="quote-date">Fecha propuesta</label><input id="quote-date" type="date" defaultValue="2026-12-18" required /></div>
-                  <div className="field"><label htmlFor="quote-quantity">Cantidad</label><input id="quote-quantity" value={draft.quantity} readOnly /></div>
-                  <div className="field field--wide"><label htmlFor="quote-notes">Observaciones para taller y calidad</label><textarea id="quote-notes" rows={3} defaultValue="Verificar la dureza y revisar el plano vigente antes de confirmar la estimación." /></div>
+                <form
+                  id="quote-form"
+                  className="form-grid"
+                  method="post"
+                  onSubmit={handleSaveNewVersion}
+                  onChange={() => {
+                    saveIdemRef.current = null;
+                    setMessage(null);
+                    setErrorMessage(null);
+                  }}
+                >
+                  <div className="field">
+                    <label htmlFor="quote-margin">Margen sobre costo (%)</label>
+                    <input
+                      id="quote-margin"
+                      type="number"
+                      min={0}
+                      max={1000}
+                      step="0.01"
+                      required
+                      value={margenValue}
+                      onChange={(event) => setMargenValue(event.target.value)}
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="quote-price">Precio unitario preliminar</label>
+                    <input
+                      id="quote-price"
+                      value={formatMoney(calculo.precioUnitario, calculo.moneda)}
+                      readOnly
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="quote-date">Fecha propuesta</label>
+                    <input
+                      id="quote-date"
+                      type="date"
+                      value={fechaPropuesta}
+                      onChange={(event) => setFechaPropuesta(event.target.value)}
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="quote-quantity">Cantidad</label>
+                    <input
+                      id="quote-quantity"
+                      type="number"
+                      min={1}
+                      required
+                      value={cantidad}
+                      onChange={(event) => setCantidad(event.target.value)}
+                    />
+                  </div>
+                  <div className="field field--wide">
+                    <button
+                      type="button"
+                      className="button button--secondary"
+                      disabled={busy !== null}
+                      onClick={handleRecalculate}
+                    >
+                      <Coins size={17} aria-hidden="true" />
+                      {busy === 'calc' ? 'Calculando...' : 'Calcular en servidor'}
+                    </button>
+                  </div>
                 </form>
               </div>
             </Panel>
           </div>
+
           <div className="quote-summary">
-            <Panel title="Resumen de cotización" icon={FileCheck2} tools={<Status tone="accent">Borrador</Status>}>
+            <Panel
+              title="Resumen de cotización"
+              icon={FileCheck2}
+              tools={<Status tone={statusInfo.tone}>{statusInfo.label}</Status>}
+            >
               <div className="panel-body stack">
                 <dl className="quote-breakdown">
-                  <div><dt>Costo base del lote</dt><dd>{money(draft.baseCents * draft.quantity)}</dd></div>
-                  <div><dt>Margen sobre costo</dt><dd>{validMargin ? margin + '%' : 'Pendiente'}</dd></div>
-                  <div><dt>Importe por unidad</dt><dd>{unitCents === null ? 'Pendiente' : money(unitCents)}</dd></div>
+                  <div>
+                    <dt>Costo unitario</dt>
+                    <dd>{formatMoney(calculo.costoUnitario, calculo.moneda)}</dd>
+                  </div>
+                  <div>
+                    <dt>Margen sobre costo</dt>
+                    <dd>{margenValue}%</dd>
+                  </div>
+                  <div>
+                    <dt>Importe por unidad</dt>
+                    <dd>{formatMoney(calculo.precioUnitario, calculo.moneda)}</dd>
+                  </div>
                 </dl>
                 <div className="quote-total" aria-live="polite">
-                  <span>Total propuesto · {draft.quantity} unidades</span>
-                  <strong>{unitCents === null ? 'Pendiente' : money(unitCents * draft.quantity)}</strong>
+                  <span>Total propuesto · {calculo.cantidad} unidades</span>
+                  <strong>{formatMoney(calculo.importeTotal, calculo.moneda)}</strong>
                 </div>
-                <button type="submit" form="quote-form" className="button button--primary" value="review"><Send size={17} aria-hidden="true" />Enviar a revisión</button>
-                <button type="submit" form="quote-form" className="button button--secondary" value="draft">Guardar borrador</button>
-                <p className="small muted" role="status">{message || 'Vista previa con datos de ejemplo'}</p>
+
+                {version.estado === 'borrador' && !isHistoricalView && (
+                  <button
+                    type="submit"
+                    form="quote-form"
+                    className="button button--primary"
+                    value="review"
+                    disabled={busy !== null}
+                  >
+                    <Send size={17} aria-hidden="true" />
+                    {busy === 'review' ? 'Enviando...' : 'Enviar a revisión'}
+                  </button>
+                )}
+
+                {!isHistoricalView && (
+                  <button
+                    type="submit"
+                    form="quote-form"
+                    className="button button--secondary"
+                    value="draft"
+                    disabled={busy !== null}
+                  >
+                    {busy === 'save'
+                      ? 'Guardando nueva versión...'
+                      : `Guardar como versión ${cotizacion.versiones[0] ? cotizacion.versiones[0].numero + 1 : version.numero + 1}`}
+                  </button>
+                )}
+
+                {errorMessage && (
+                  <p className="access-error" role="alert">
+                    {errorMessage}
+                  </p>
+                )}
+                {message && (
+                  <p className="form-feedback" role="status">
+                    {message}
+                  </p>
+                )}
               </div>
             </Panel>
           </div>

@@ -1,166 +1,400 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { ArrowLeft, Boxes, CalendarClock, Check, ClipboardList, FileText, Plus, Ruler, Search, Wrench } from 'lucide-react';
-import { ButtonLink, Callout, DataCells, EmptyState, PageHeading, Panel, RowLink, Status } from '@/ui/primitives';
-import { parts, type DemoPart } from './demo';
+import {
+  ArrowLeft,
+  Boxes,
+  CalendarClock,
+  Check,
+  ClipboardList,
+  Download,
+  FileText,
+  Lock,
+  Plus,
+  Ruler,
+  Search,
+} from 'lucide-react';
+import type {
+  AntecedenteComponente,
+  ComponenteDetalle,
+  ComponenteResumen,
+} from './catalog-service';
+import type { PaginationMeta } from '@/server/http/response';
+import {
+  ButtonLink,
+  Callout,
+  DataCells,
+  EmptyState,
+  PageHeading,
+  Panel,
+  RowLink,
+  Status,
+} from '@/ui/primitives';
 
-function normalize(value: string) {
-  return value.toLocaleLowerCase('es-PE').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-}
+export function CatalogView({
+  query,
+  materialId,
+  procesoId,
+  items,
+  meta,
+  materiales,
+  procesos,
+}: {
+  query: string;
+  materialId: string;
+  procesoId: string;
+  items: ComponenteResumen[];
+  meta: PaginationMeta;
+  materiales: { id: string; nombre: string; codigo: string }[];
+  procesos: { id: string; nombre: string }[];
+}) {
+  const totalPages = Math.max(1, Math.ceil(meta.total / meta.limite));
 
-export function CatalogView({ query, material, process }: { query: string; material: string; process: string }) {
-  const materials = [...new Set(parts.map((part) => part.material))];
-  const processes = [...new Set(parts.map((part) => part.process))];
-  const matching = parts.filter((part) => normalize(part.id + ' ' + part.name).includes(normalize(query.trim()))
-    && (!material || material === part.material) && (!process || process === part.process));
+  function buildPageHref(nextPage: number) {
+    const params = new URLSearchParams();
+    if (query) params.set('q', query);
+    if (materialId) params.set('materialId', materialId);
+    if (procesoId) params.set('procesoId', procesoId);
+    if (nextPage > 1) params.set('pagina', String(nextPage));
+    const qs = params.toString();
+    return qs ? `/catalogo?${qs}` : '/catalogo';
+  }
+
   return (
     <>
-      <PageHeading title="Catálogo técnico" description="Busca componentes por parte, descripción, material o proceso.">
-        <ButtonLink href="/catalogo/nuevo" icon={Plus} variant="primary">Nuevo componente</ButtonLink>
+      <PageHeading
+        title="Catálogo técnico"
+        description="Busca componentes por parte, descripción, material o proceso."
+      >
+        <ButtonLink href="/catalogo/nuevo" icon={Plus} variant="primary">
+          Nuevo componente
+        </ButtonLink>
       </PageHeading>
       <div className="stack">
         <Panel title="Filtros" icon={Search}>
           <div className="panel-body">
             <form className="filter-form" action="/catalogo">
-              <div className="field filter-search"><label htmlFor="catalog-q">Parte o descripción</label><input id="catalog-q" name="q" defaultValue={query} placeholder="Ej. NP-2048 o buje" /></div>
-              <div className="field"><label htmlFor="catalog-material">Material</label><select id="catalog-material" name="material" defaultValue={material}><option value="">Todos</option>{materials.map((item) => <option key={item}>{item}</option>)}</select></div>
-              <div className="field"><label htmlFor="catalog-proceso">Proceso</label><select id="catalog-proceso" name="proceso" defaultValue={process}><option value="">Todos</option>{processes.map((item) => <option key={item}>{item}</option>)}</select></div>
-              <button className="button button--dark" type="submit"><Search size={17} aria-hidden="true" />Buscar</button>
+              <div className="field filter-search">
+                <label htmlFor="catalog-q">Parte o descripción</label>
+                <input
+                  id="catalog-q"
+                  name="q"
+                  defaultValue={query}
+                  placeholder="Ej. NP-DEMO-01 o buje"
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="catalog-material">Material</label>
+                <select id="catalog-material" name="materialId" defaultValue={materialId}>
+                  <option value="">Todos</option>
+                  {materiales.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="catalog-proceso">Proceso</label>
+                <select id="catalog-proceso" name="procesoId" defaultValue={procesoId}>
+                  <option value="">Todos</option>
+                  {procesos.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <button className="button button--dark" type="submit">
+                <Search size={17} aria-hidden="true" />
+                Buscar
+              </button>
             </form>
           </div>
         </Panel>
-        <Panel title="Componentes técnicos" icon={Boxes} tools={<Status>{matching.length} resultados</Status>}>
-          {matching.length ? (
-            <ul className="records">
-              {matching.map((part) => (
-                <li key={part.id}>
-                  <div className="table-piece">
-                    <Image className="thumbnail" src={'/media/stitch/' + part.photo + '.webp'} alt="" width={50} height={48} />
-                    <div className="record-copy">
-                      <Link className="text-link" href={'/catalogo/' + part.id}>{part.name}</Link>
-                      <p><span className="code">{part.id}</span> · {part.material} · {part.process}</p>
+        <Panel
+          title="Componentes técnicos"
+          icon={Boxes}
+          tools={<Status>{meta.total} resultados</Status>}
+        >
+          {items.length ? (
+            <>
+              <ul className="records">
+                {items.map((part) => (
+                  <li key={part.id}>
+                    <div className="table-piece">
+                      <Image
+                        className="thumbnail"
+                        src={'/media/stitch/' + part.foto + '.webp'}
+                        alt=""
+                        width={50}
+                        height={48}
+                      />
+                      <div className="record-copy">
+                        <Link className="text-link" href={'/catalogo/' + part.numeroParte}>
+                          {part.nombre}
+                        </Link>
+                        <p>
+                          <span className="code">{part.numeroParte}</span> · {part.materialNombre} ·{' '}
+                          {part.procesoNombres.join(', ')}
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                  <RowLink href={'/catalogo/' + part.id} label={'Abrir ficha ' + part.id} />
-                </li>
-              ))}
-            </ul>
-          ) : <EmptyState title="No se encontraron componentes"><Link className="text-link" href="/catalogo">Limpiar filtros</Link></EmptyState>}
+                    <RowLink
+                      href={'/catalogo/' + part.numeroParte}
+                      label={'Abrir ficha ' + part.numeroParte}
+                    />
+                  </li>
+                ))}
+              </ul>
+              {totalPages > 1 && (
+                <div className="panel-body actions">
+                  <span className="small muted">
+                    Página {meta.pagina} de {totalPages}
+                  </span>
+                  {meta.pagina > 1 && (
+                    <ButtonLink href={buildPageHref(meta.pagina - 1)} variant="secondary">
+                      Anterior
+                    </ButtonLink>
+                  )}
+                  {meta.pagina < totalPages && (
+                    <ButtonLink href={buildPageHref(meta.pagina + 1)} variant="secondary">
+                      Siguiente
+                    </ButtonLink>
+                  )}
+                </div>
+              )}
+            </>
+          ) : (
+            <EmptyState title="Sin resultados">
+              No se encontraron componentes con los filtros seleccionados.{' '}
+              <Link className="text-link" href="/catalogo">
+                Limpiar filtros
+              </Link>
+            </EmptyState>
+          )}
         </Panel>
       </div>
     </>
   );
 }
 
-const events = [
-  { title: 'Solicitud y cotización', date: '2026-07-02', label: '02/07/2026', content: 'Se registró la revisión comercial de la cotización de referencia.', note: 'Comercial' },
-  { title: 'Orden de fabricación', date: '2026-07-08', label: '08/07/2026', content: 'Planeamiento vinculó una orden a la versión aceptada del pedido.', note: 'Planeamiento' },
-  { title: 'Mecanizado', date: '2026-07-14', label: '14/07/2026', content: 'Torneado interior y control de cotas según el plano vigente.', note: 'Taller central' },
-  { title: 'Control metrológico', date: '2026-07-18', label: '18/07/2026', content: 'Inspección dimensional conforme para el lote evaluado.', note: 'Calidad' },
-  { title: 'Despacho y entrega', date: '2026-07-22', label: '22/07/2026', content: 'Se registró la entrega del lote al cliente de ejemplo.', note: 'Despacho' },
-  { title: 'Reporte en campo', date: '2026-09-15', label: '15/09/2026', content: 'El cliente reportó desgaste. El origen y las horas de uso constan en posventa.', note: 'Pendiente de validación', pending: true },
-];
+function formatDate(dateStr: string): string {
+  const [y, m, d] = dateStr.split('-');
+  if (!y || !m || !d) return dateStr;
+  return `${d}/${m}/${y}`;
+}
 
-function TechnicalHistory({ available }: { available: boolean }) {
+function TechnicalHistory({ items }: { items: AntecedenteComponente[] }) {
   return (
     <Panel title="Trazabilidad del componente" icon={CalendarClock}>
-      {available ? (
+      {items.length > 0 ? (
         <div className="panel-body">
           <ol className="timeline">
-            {events.map((event) => (
-              <li key={event.title}>
-                <span className={'timeline-icon' + (event.pending ? ' timeline-icon--pending' : '')}>
-                  {event.pending ? <Wrench size={15} aria-hidden="true" /> : <Check size={16} aria-hidden="true" />}
+            {items.map((event) => (
+              <li key={`${event.tipo}-${event.id}`}>
+                <span className="timeline-icon">
+                  <Check size={16} aria-hidden="true" />
                 </span>
-                <div className="timeline-head"><strong>{event.title}</strong><time dateTime={event.date}>{event.label}</time></div>
-                <p>{event.content}</p>
-                {event.pending ? <small><Status tone="warning">{event.note}</Status></small> : <small className="muted mono">{event.note}</small>}
+                <div className="timeline-head">
+                  <strong>
+                    <Link className="text-link" href={event.enlace}>
+                      {event.referencia}
+                    </Link>
+                  </strong>
+                  <time dateTime={event.fecha}>{formatDate(event.fecha)}</time>
+                </div>
+                <p>{event.detalle}</p>
+                <small className="muted mono">
+                  {event.tipo === 'fabricacion' ? 'Fabricación' : 'Cotización'}
+                </small>
               </li>
             ))}
           </ol>
         </div>
-      ) : <EmptyState title="Historial sin registros">El catálogo de ejemplo solo contiene información técnica para este componente.</EmptyState>}
+      ) : (
+        <EmptyState title="Sin historial">
+          El componente no tiene antecedentes de cotización o fabricación visibles en tu ámbito.
+        </EmptyState>
+      )}
     </Panel>
   );
 }
 
-function TechnicalDocuments({ part }: { part: DemoPart }) {
+function TechnicalDocuments({ part }: { part: ComponenteDetalle }) {
   return (
     <Panel title="Expediente técnico y calidad" icon={FileText}>
       <ul className="records">
         <li>
-          <div className="record-copy"><strong className="code">PL-{part.id}</strong><p>Plano · {part.revision}</p></div>
-          {part.id === 'NP-2048' ? (
-            <ButtonLink href="/media/stitch/plano-ilustrativo.webp" target="_blank" rel="noreferrer">Ver muestra</ButtonLink>
-          ) : <Status>Pendiente de adjuntar</Status>}
+          <div className="record-copy">
+            <strong className="code">PL-{part.numeroParte}</strong>
+            <p>
+              {part.planoVigente
+                ? `Plano · Revisión ${part.planoVigente.revision} · ${part.planoVigente.archivo.nombre}`
+                : part.tienePlanoRegistrado && !part.puedeLeerPlano
+                  ? 'Plano restringido para tu perfil'
+                  : 'Plano no disponible'}
+            </p>
+          </div>
+          {part.planoVigente ? (
+            <a
+              className="button button--secondary"
+              href={`/api/v1/archivos/${part.planoVigente.archivo.id}`}
+              download={part.planoVigente.archivo.nombre}
+            >
+              <Download size={16} aria-hidden="true" />
+              Descargar plano
+            </a>
+          ) : part.tienePlanoRegistrado && !part.puedeLeerPlano ? (
+            <Status tone="warning">
+              <Lock size={12} aria-hidden="true" />
+              Sin permiso de plano
+            </Status>
+          ) : (
+            <Status>Plano no disponible</Status>
+          )}
         </li>
-        <li><div className="record-copy"><strong>Certificado de calidad</strong><p>Evidencia del lote</p></div><Status tone="warning">Pendiente</Status></li>
+        <li>
+          <div className="record-copy">
+            <strong>Certificado de calidad</strong>
+            <p>Disponible al vincularse desde el módulo de Calidad</p>
+          </div>
+          <Status tone="warning">Pendiente</Status>
+        </li>
       </ul>
     </Panel>
   );
 }
 
-export function PartView({ part, tab }: { part: DemoPart; tab?: string }) {
-  const special = part.id === 'NP-2048';
+export function PartView({
+  part,
+  history,
+  tab,
+}: {
+  part: ComponenteDetalle;
+  history: AntecedenteComponente[];
+  tab?: string;
+}) {
   const selected = tab === 'documentos' || tab === 'historial' ? tab : 'informacion';
-  const url = '/catalogo/' + part.id;
-  const tabs = [{ id: 'informacion', label: 'Información' }, { id: 'documentos', label: 'Planos y documentos' }, { id: 'historial', label: 'Historial' }];
+  const url = '/catalogo/' + part.numeroParte;
+  const tabs = [
+    { id: 'informacion', label: 'Información' },
+    { id: 'documentos', label: 'Planos y documentos' },
+    { id: 'historial', label: 'Historial' },
+  ];
+
+  const specItems = [
+    { label: 'Material base', value: part.materialNombre },
+    { label: 'Procesos', value: part.procesoNombres.join(', ') || 'Sin asignar' },
+    {
+      label: 'Revisión vigente',
+      value: part.planoVigente
+        ? part.planoVigente.revision
+        : part.tienePlanoRegistrado
+          ? 'Restringida'
+          : 'Sin plano',
+    },
+    ...part.dimensiones.map((dim) => ({
+      label: dim.nombre,
+      value: `${dim.valor} ${dim.unidad}`.trim(),
+    })),
+  ];
+
   return (
     <>
       <div className="actions before-heading">
-        <ButtonLink href="/catalogo" variant="quiet" icon={ArrowLeft}>Catálogo</ButtonLink>
-        <Status tone="good">Vigente</Status>
+        <ButtonLink href="/catalogo" variant="quiet" icon={ArrowLeft}>
+          Catálogo
+        </ButtonLink>
+        <Status tone="good">Vigente · v{part.version}</Status>
       </div>
-      <PageHeading title={part.name} eyebrow={part.id} description={part.description}>
-        <ButtonLink href={url + '/editar'} icon={Ruler}>Editar ficha</ButtonLink>
-        <ButtonLink href={'/comercial/cotizaciones/nueva?parte=' + part.id} icon={ClipboardList} variant="primary">Preparar cotización</ButtonLink>
+      <PageHeading title={part.nombre} eyebrow={part.numeroParte} description={part.descripcion}>
+        <ButtonLink href={url + '/editar'} icon={Ruler}>
+          Editar ficha
+        </ButtonLink>
+        <ButtonLink
+          href={'/comercial/cotizaciones/nueva?parte=' + part.numeroParte}
+          icon={ClipboardList}
+          variant="primary"
+        >
+          Preparar cotización
+        </ButtonLink>
       </PageHeading>
       <div className="stack">
         <nav className="tabs" aria-label="Secciones de la ficha">
           {tabs.map(({ id, label }) => (
-            <Link key={id} className="tab" aria-current={id === selected ? 'page' : undefined}
-              href={id === 'informacion' ? url : url + '?vista=' + id} scroll={false}>{label}</Link>
+            <Link
+              key={id}
+              className="tab"
+              aria-current={id === selected ? 'page' : undefined}
+              href={id === 'informacion' ? url : url + '?vista=' + id}
+              scroll={false}
+            >
+              {label}
+            </Link>
           ))}
         </nav>
         {selected === 'documentos' && <TechnicalDocuments part={part} />}
-        {selected === 'historial' && <TechnicalHistory available={special} />}
+        {selected === 'historial' && <TechnicalHistory items={history} />}
         {selected === 'informacion' && (
           <div className="columns columns--balanced">
             <div className="stack">
               <Panel title="Especificaciones metrológicas" icon={Ruler}>
                 <div className="panel-body">
-                  <DataCells items={special ? [
-                    { label: 'Material base', value: 'SAE 660', note: 'Bronce' },
-                    { label: 'Tolerancia', value: '±0.012 mm', note: 'Mecanizado' },
-                    { label: 'Acabado', value: 'Ra 0.8 µm' },
-                    { label: 'Ø exterior', value: '185 mm' },
-                    { label: 'Ø interior', value: '120 mm' },
-                    { label: 'Longitud', value: '210 mm' },
-                  ] : [
-                    { label: 'Material', value: part.material },
-                    { label: 'Proceso', value: part.process },
-                    { label: 'Revisión', value: part.revision },
-                  ]} />
+                  <DataCells items={specItems} />
                 </div>
               </Panel>
               <Panel title="Pieza y plano" icon={FileText}>
-                <div className={'panel-body' + (special ? ' media-grid' : '')}>
+                <div className={'panel-body' + (part.planoVigente ? ' media-grid' : '')}>
                   <figure className="media">
-                    <Image src={'/media/stitch/' + part.photo + '.webp'} width={512} height={286} alt={part.name + ', imagen ilustrativa'} sizes="(max-width: 600px) 100vw, 42vw" />
+                    <Image
+                      src={'/media/stitch/' + part.foto + '.webp'}
+                      width={512}
+                      height={286}
+                      alt={part.nombre + ', imagen de referencia'}
+                      sizes="(max-width: 600px) 100vw, 42vw"
+                    />
                     <figcaption>Referencia visual del componente</figcaption>
                   </figure>
-                  {special && (
+                  {part.planoVigente ? (
                     <figure className="media">
-                      <Image src="/media/stitch/plano-ilustrativo.webp" width={512} height={286} alt="Vista ilustrativa del plano con las cotas 185, 120 y 210 mm" sizes="(max-width: 600px) 100vw, 42vw" />
-                      <figcaption>Plano ilustrativo · {part.revision}</figcaption>
+                      <Image
+                        src="/media/stitch/plano-ilustrativo.webp"
+                        width={512}
+                        height={286}
+                        alt={`Plano técnico ${part.numeroParte} revisión ${part.planoVigente.revision}`}
+                        sizes="(max-width: 600px) 100vw, 42vw"
+                      />
+                      <figcaption>
+                        Plano vigente · {part.planoVigente.revision} ·{' '}
+                        <a
+                          className="text-link"
+                          href={`/api/v1/archivos/${part.planoVigente.archivo.id}`}
+                          download={part.planoVigente.archivo.nombre}
+                        >
+                          Descargar archivo privado
+                        </a>
+                      </figcaption>
                     </figure>
+                  ) : (
+                    <Callout
+                      title={
+                        part.tienePlanoRegistrado && !part.puedeLeerPlano
+                          ? 'Plano protegido por permiso'
+                          : 'Plano no disponible'
+                      }
+                      tone="neutral"
+                      icon={FileText}
+                    >
+                      {part.tienePlanoRegistrado && !part.puedeLeerPlano
+                        ? 'Tu cuenta puede consultar las especificaciones técnicas, pero carece del permiso catalogo.planos.leer para abrir o descargar el archivo.'
+                        : 'Este componente aún no cuenta con una revisión de plano vigente adjunta.'}
+                    </Callout>
                   )}
                 </div>
               </Panel>
-              {special && <Callout title="Recomendación técnica registrada" tone="accent" icon={Wrench}>Consultar con Ingeniería la especificación de lubricación antes del siguiente lote.</Callout>}
               <TechnicalDocuments part={part} />
             </div>
-            <TechnicalHistory available={special} />
+            <TechnicalHistory items={history} />
           </div>
         )}
       </div>

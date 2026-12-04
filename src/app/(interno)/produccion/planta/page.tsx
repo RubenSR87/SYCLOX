@@ -1,5 +1,11 @@
 import { PlantView } from '@/modules/produccion/production-views';
+import { listarAsignacionesPlanta } from '@/modules/produccion/progress-service';
+import { requireActorWithAmbito } from '@/server/auth/guards';
 
-export default function PlantPage() {
-  return <PlantView />;
+export const dynamic = 'force-dynamic';
+
+export default async function PlantPage() {
+  const actor = await requireActorWithAmbito('interno');
+  const result = await listarAsignacionesPlanta(actor, {}, { pagina: 1, limite: 25 });
+  return <PlantView asignaciones={result.items} actorNombre={actor.nombre} />;
 }

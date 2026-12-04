@@ -14,8 +14,8 @@ import {
   Wrench,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { canAccessInternalHref } from '@/modules/identidad/session-port';
-import { requireActorWithAmbito } from '@/server/auth/guards';
+import { canOpenInternalPage, type InternalPage } from '@/modules/identidad/workspace-access';
+import { requireInternalPageAccess } from '@/server/auth/guards';
 import styles from './modulos.module.css';
 
 export const metadata: Metadata = { title: 'Centro de módulos' };
@@ -25,7 +25,7 @@ type Modulo = {
   nombre: string;
   descripcion: string;
   icono: LucideIcon;
-  ruta: Route;
+  ruta: InternalPage & Route;
 };
 
 const modulos: readonly Modulo[] = [
@@ -42,17 +42,17 @@ const modulos: readonly Modulo[] = [
 ];
 
 export default async function ModulosPage() {
-  const actor = await requireActorWithAmbito('interno');
-  const visibles = modulos.filter((modulo) =>
-    canAccessInternalHref(modulo.ruta, actor.permisos),
-  );
+  const actor = await requireInternalPageAccess('/modulos');
+  const visibles = modulos.filter(({ ruta }) => canOpenInternalPage(ruta, actor.permisos));
 
   return (
     <section className={styles.portal} aria-labelledby="modulos-titulo">
       <header className={styles.header}>
         <h1 id="modulos-titulo">Centro de módulos</h1>
         <p>
-          {actor.nombre} · Módulos habilitados según capacidades efectivas de la sesión ({visibles.length}).
+          {visibles.length
+            ? `${actor.nombre} · Módulos disponibles para tu cuenta (${visibles.length}).`
+            : 'Tu cuenta aún no tiene módulos habilitados.'}
         </p>
       </header>
       <nav className={styles.grid} aria-label="Módulos de SYCLOX">

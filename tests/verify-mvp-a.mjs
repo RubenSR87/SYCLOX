@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -56,6 +56,10 @@ class CookieClient {
   async fetch(urlPath, options = {}) {
     const headers = new Headers(options.headers || {});
     if (this.cookieHeader) headers.set('cookie', this.cookieHeader);
+    const method = (options.method ?? 'GET').toUpperCase();
+    if (method !== 'GET' && method !== 'HEAD' && !headers.has('origin')) {
+      headers.set('origin', BASE_URL);
+    }
     const response = await fetch(`${BASE_URL}${urlPath}`, {
       ...options,
       headers,
@@ -418,7 +422,8 @@ async function runBrowserRouteChecks() {
       env: {
         ...process.env,
         SYCLOX_DATA_DIR: DATA_DIR,
-        SYCLOX_SESSION_SECRET: 'test-secret-verify-mvp-a',
+        SYCLOX_SESSION_SECRET: randomBytes(32).toString('base64url'),
+        SYCLOX_PUBLIC_ORIGIN: BASE_URL,
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     },
@@ -484,8 +489,9 @@ async function runBrowserRouteChecks() {
     // Acceso ajeno por URL directa (ord-1052 / OP-1052 pertenece a emp-demo-b)
     const alienDetail = await scopedUser.fetch('/produccion/OP-1052');
     assert.equal(alienDetail.status, 404);
-    const alienRec = await scopedUser.fetch('/produccion/OP-1052/recepcion');
-    assert.equal(alienRec.status, 404);
+    // Sin permiso produccion.recepciones.leer devuelve 403
+    const forbiddenRec = await scopedUser.fetch('/produccion/OP-1052/recepcion');
+    assert.equal(forbiddenRec.status, 403);
 
     // A4-01: Dashboard contiene el balance transversal de piezas HU19
     const dashHtml = await (await admin.fetch('/inicio')).text();

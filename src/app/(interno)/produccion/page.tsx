@@ -1,6 +1,6 @@
 import { ProductionView } from '@/modules/produccion/production-views';
 import { listarOrdenes } from '@/modules/produccion/orders-service';
-import { requireActorWithAmbito } from '@/server/auth/guards';
+import { requireInternalPageAccess } from '@/server/auth/guards';
 import { parsePagination } from '@/server/http/response';
 import { queryValue } from '@/ui/query';
 
@@ -11,7 +11,7 @@ export default async function ProductionPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const actor = await requireActorWithAmbito('interno');
+  const actor = await requireInternalPageAccess('/produccion');
   const { estado, fase, prioridad, desde, hasta, fecha, pagina } = await searchParams;
 
   const selectedEstado = queryValue(estado) || queryValue(fase);

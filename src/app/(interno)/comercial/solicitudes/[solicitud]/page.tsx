@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { RequestDetail } from '@/modules/comercial/commercial-views';
 import { obtenerSolicitudComercial } from '@/modules/portal/requests-service';
-import { requireActorWithAmbito } from '@/server/auth/guards';
+import { requireInternalPageAccess } from '@/server/auth/guards';
 import { DomainError } from '@/server/http/problem';
 
 export const dynamic = 'force-dynamic';
@@ -11,7 +11,7 @@ export default async function InternalRequestPage({
 }: {
   params: Promise<{ solicitud: string }>;
 }) {
-  const actor = await requireActorWithAmbito('interno');
+  const actor = await requireInternalPageAccess('/comercial/solicitudes');
   const { solicitud } = await params;
 
   let detail: Awaited<ReturnType<typeof obtenerSolicitudComercial>>;

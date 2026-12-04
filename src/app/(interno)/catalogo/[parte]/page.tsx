@@ -1,9 +1,9 @@
+import { requireInternalPageAccess } from '@/server/auth/guards';
 import { notFound } from 'next/navigation';
 import { PartView } from '@/modules/catalogo/catalog-views';
 import {
   listarHistorialComponente,
   obtenerComponente,
-  requireInternalCatalogActor,
 } from '@/modules/catalogo/catalog-service';
 import { DomainError } from '@/server/http/problem';
 
@@ -16,7 +16,7 @@ export default async function PartPage({
   params: Promise<{ parte: string }>;
   searchParams: Promise<{ vista?: string }>;
 }) {
-  const actor = await requireInternalCatalogActor();
+  const actor = await requireInternalPageAccess('/catalogo');
   const [{ parte }, { vista }] = await Promise.all([params, searchParams]);
 
   let data: Awaited<ReturnType<typeof loadPartData>> | null = null;

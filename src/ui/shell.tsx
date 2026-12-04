@@ -22,7 +22,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { canAccessInternalHref } from '@/modules/identidad/session-port';
+import { canOpenInternalPage } from '@/modules/identidad/workspace-access';
 import type { SesionPublica } from '@/server/auth/actor';
 import { Brand } from './brand';
 
@@ -80,20 +80,22 @@ export function WorkspaceShell({
   const [signingOut, setSigningOut] = useState(false);
 
   const portal = mode === 'portal';
-  const visibleInternalLinks = session
-    ? internalLinks.filter((item) => canAccessInternalHref(item.href, session.permisos))
-    : internalLinks;
-  const visibleFastInternalLinks = session
-    ? [modulesLink, homeLink, plantLink, qualityLink, materialsLink].filter((item) =>
-        canAccessInternalHref(item.href, session.permisos),
-      )
-    : [modulesLink, homeLink, plantLink, qualityLink, materialsLink];
-
-  const links = portal ? portalLinks : visibleInternalLinks;
+  const permisos = session?.permisos ?? [];
+  const links = portal
+    ? portalLinks
+    : session
+      ? internalLinks.filter(({ href }) => canOpenInternalPage(href, permisos))
+      : internalLinks;
   const home = portal ? '/portal' : '/modulos';
   const label = portal ? 'Portal cliente' : 'Centro de operaciones';
   const current = links.find((link) => isCurrent(pathname, link.href));
-  const fastLinks = portal ? portalLinks : visibleFastInternalLinks;
+  const fastLinks = portal
+    ? portalLinks
+    : session
+      ? [modulesLink, homeLink, plantLink, qualityLink, materialsLink].filter(({ href }) =>
+          canOpenInternalPage(href, permisos),
+        )
+      : [modulesLink, homeLink, plantLink, qualityLink, materialsLink];
   const menuOpen = openAt === pathname;
 
   const actorName = session?.usuario.nombre ?? (portal ? 'Cliente autorizado' : 'Personal interno');

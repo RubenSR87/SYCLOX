@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { MaterialDetail } from '@/modules/materiales/material-views';
 import { obtenerOrdenAutorizada } from '@/modules/produccion/orders-service';
-import { requireActorWithAmbito } from '@/server/auth/guards';
+import { requireInternalPageAccess } from '@/server/auth/guards';
 import { readState } from '@/server/db/storage';
 import { DomainError } from '@/server/http/problem';
 
@@ -12,7 +12,7 @@ export default async function MaterialOrderPage({
 }: {
   params: Promise<{ orden: string }>;
 }) {
-  const actor = await requireActorWithAmbito('interno');
+  const actor = await requireInternalPageAccess('/materiales');
   const { orden } = await params;
 
   let order: Awaited<ReturnType<typeof obtenerOrdenAutorizada>>;

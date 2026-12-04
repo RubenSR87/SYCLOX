@@ -38,7 +38,7 @@ Scrum propone una revisión con HANEX al cierre de cada sprint y una retrospecti
 
 | Pendiente | Quién valida y cuándo | Trabajo habilitado |
 | --- | --- | --- |
-| Node, Next, PostgreSQL, Prisma y Better Auth, entorno y recuperación | A y B durante B1-01; HANEX confirma entorno y política de acceso | Contratos inyectables y actores sintéticos mientras se verifica compatibilidad. |
+| Entorno PostgreSQL, validación de Prisma y política de acceso y recuperación | B necesita una instancia local desechable para [el piloto B1-01](b1-01-identidad.md). HANEX confirma entorno y política. | Identidad por JSON con actores sintéticos. B1-02 puede avanzar con actor inyectado y requiere el adaptador relacional validado para sus pruebas de concurrencia persistente. |
 | Facultades de Dirección, Planeamiento, Producción, Preparación técnica, Calidad, Materiales, Comercial y Administración | HANEX antes de cuentas internas reales | Matriz provisional y casos de denegación. |
 | Origen autorizado, cantidad por ítem, unidades, identificadores y unicidad de parte | Comercial y Planeamiento antes de pilotear B1-02 | Referencia manual aceptada y 50 piezas sintéticas. |
 | Turnos, solapes, operaciones paralelas, retrabajo, tiempos y correcciones | Planeamiento y Producción antes de pilotear B2-02 | Secuencia lineal, sin solapes y con avance parcial. |

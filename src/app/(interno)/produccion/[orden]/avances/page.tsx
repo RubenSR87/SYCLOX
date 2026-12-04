@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { hasPermission, requireActorWithAmbito } from '@/server/auth/guards';
+import { hasPermission, requireInternalPageAccess } from '@/server/auth/guards';
 import { DomainError } from '@/server/http/problem';
 import { ProgressView } from '@/modules/produccion/production-views';
 import { obtenerResumenAvancesOrden } from '@/modules/produccion/progress-service';
@@ -11,7 +11,7 @@ export default async function ProgressPage({
 }: {
   params: Promise<{ orden: string }>;
 }) {
-  const actor = await requireActorWithAmbito('interno');
+  const actor = await requireInternalPageAccess('/produccion/[orden]/avances');
   const { orden } = await params;
 
   let data: Awaited<ReturnType<typeof obtenerResumenAvancesOrden>>;

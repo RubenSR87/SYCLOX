@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { Dashboard } from '@/modules/inicio/dashboard';
 import { obtenerResumenOperativo } from '@/modules/inicio/dashboard-service';
-import { requireActorWithAmbito } from '@/server/auth/guards';
+import { requireInternalPageAccess } from '@/server/auth/guards';
 import { queryValue } from '@/ui/query';
 
 export const metadata: Metadata = { title: 'Dashboard de producción' };
@@ -12,7 +12,7 @@ export default async function DashboardPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const actor = await requireActorWithAmbito('interno');
+  const actor = await requireInternalPageAccess('/inicio');
   const { fecha, turnoId, prioridad, filtro } = await searchParams;
   const resolvedPrioridad =
     queryValue(prioridad) || (queryValue(filtro) === 'atraso' ? 'alta' : '');

@@ -1,11 +1,11 @@
 import { NewInspection } from '@/modules/calidad/quality-views';
 import { listarOrdenes } from '@/modules/produccion/orders-service';
-import { requireActorWithAmbito } from '@/server/auth/guards';
+import { requireInternalPageAccess } from '@/server/auth/guards';
 
 export const dynamic = 'force-dynamic';
 
 export default async function NewInspectionPage() {
-  const actor = await requireActorWithAmbito('interno');
+  const actor = await requireInternalPageAccess('/calidad/inspecciones/nueva');
   const res = await listarOrdenes(actor, {}, { pagina: 1, limite: 50 });
   return (
     <NewInspection

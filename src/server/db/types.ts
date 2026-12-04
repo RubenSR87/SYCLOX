@@ -73,6 +73,7 @@ export interface UsuarioRecord {
   passwordHash: string;
   ambito: Ambito;
   perfil: PerfilCodigo;
+  perfilesAdicionales?: PerfilCodigo[];
   permisosExtra: PermisoCodigo[];
   permisosDenegados: PermisoCodigo[];
   empresasPermitidas: string[] | null; // null = todas las empresas para interno

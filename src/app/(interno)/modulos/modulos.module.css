@@ -1,0 +1,109 @@
+
+.portal {
+  min-height: 100%;
+  padding: 28px;
+  background: var(--hanex-background);
+  color: var(--hanex-carbon);
+}
+
+.header {
+  margin-bottom: 24px;
+}
+
+.header h1 {
+  font-size: clamp(28px, 3vw, 42px);
+  letter-spacing: -0.04em;
+  margin: 12px 0 8px;
+}
+
+.header p {
+  color: var(--hanex-muted);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns:
+    repeat(auto-fit, minmax(min(100%, 225px), 1fr));
+  gap: 18px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-height: 174px;
+  padding: 24px;
+  gap: 12px;
+
+  background: var(--hanex-surface);
+  border: 1px solid var(--hanex-border);
+  border-radius: var(--hanex-radius-card);
+
+  text-decoration: none;
+  color: var(--hanex-carbon);
+
+  transition:
+    transform 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+a.card:hover {
+  transform: translateY(-4px);
+  border-color: var(--hanex-gold);
+  box-shadow: 0 12px 30px rgba(25, 26, 23, 0.1);
+}
+
+a.card:focus-visible {
+  outline: 3px solid var(--hanex-blue);
+  outline-offset: 3px;
+}
+
+.icono {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+
+  border-radius: 13px;
+  background: var(--hanex-mustard);
+
+}
+
+.card h2 {
+  font-size: 19px;
+  margin: 5px 0 0;
+}
+
+.card p {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--hanex-muted);
+  margin: 0;
+}
+
+.accion {
+  margin-top: auto;
+  align-self: flex-end;
+  color: var(--hanex-blue);
+}
+
+@media (max-width: 640px) {
+  .portal {
+    padding: 20px 12px;
+  }
+
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    transition: none;
+  }
+
+  a.card:hover {
+    transform: none;
+  }
+}

@@ -1,6 +1,7 @@
 import '@fontsource-variable/inter';
 import '@fontsource-variable/jetbrains-mono';
 import './globals.css';
+import '../styles/hanex-tokens.css';
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import { PwaRegister } from '@/ui/pwa-register';
@@ -12,7 +13,7 @@ export const metadata: Metadata = {
   icons: { icon: '/icon-192.png', apple: '/icon-192.png' },
 };
 
-export const viewport: Viewport = { themeColor: '#111111', colorScheme: 'light' };
+export const viewport: Viewport = { themeColor: '#191A17', colorScheme: 'light' };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

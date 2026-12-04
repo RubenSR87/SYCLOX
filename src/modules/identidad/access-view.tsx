@@ -159,7 +159,7 @@ export function AccessView({
                 id="correo"
                 name="email"
                 type="email"
-                placeholder="nombre@hanex.example"
+                placeholder="nombre@empresa.example"
                 autoComplete="username"
                 required
                 value={email}

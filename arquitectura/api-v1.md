@@ -1,6 +1,6 @@
 # Contrato de API de SYCLOX
 
-Las operaciones de este documento son especificaciones de implementación. Cada fila indica la ficha responsable en el [plan de A](plan-desarrollador-a.md) o el [plan de B](plan-desarrollador-b.md). Los cambios de estado y condiciones de negocio están en el [modelo de dominio](modelo-y-contratos.md).
+Las operaciones de este documento son especificaciones de implementación. B es dueño de los handlers. A conecta las pantallas según el [plan de A](plan-desarrollador-a.md). Las fichas de backend están en el [plan de B](plan-desarrollador-b.md). Las filas marcadas como posteriores conservan su especificación sin ficha del MVP. Los cambios de estado y condiciones de negocio están en el [modelo de dominio](modelo-y-contratos.md).
 
 ## Convenciones de implementación
 
@@ -24,18 +24,18 @@ Las operaciones de este documento son especificaciones de implementación. Cada 
 | `415` | `FORMATO_NO_ADMITIDO` para tipo de petición o contenido de archivo inválido. |
 | `422` | `DATOS_INVALIDOS` para validación de campos o clave requerida ausente. |
 
-## Sprint 1
+## Base operativa y contratos de catálogo posteriores
 
 ### Identidad y archivos
 
-HU13 y HU02. `Sesion` contiene `usuario: { id, nombre }`, `ambito`, `empresa: { id, nombre } | null` y `permisos: string[]`. `Archivo` es el metadato autorizado `{ id, nombre, tipoMime, bytes }`. El endpoint de descarga verifica el vínculo y el permiso de lectura de su recurso. Para plano usar `catalogo.planos.leer` y para certificado `calidad.certificados.leer`. En una solicitud o reporte usar el permiso de lectura y su ámbito correspondiente.
+HU16 para acceso interno. HU13 y HU02 conservan sus alcances posteriores o condicionales. Las rutas del proveedor de sesión son candidatas hasta el resultado de B1-01. `Sesion` contiene `usuario: { id, nombre }`, `ambito`, `empresa: { id, nombre } | null` y `permisos: string[]`. `Archivo` es el metadato autorizado `{ id, nombre, tipoMime, bytes }`. El endpoint de descarga verifica el vínculo y el permiso de lectura de su recurso. Para plano usar `catalogo.planos.leer` y para certificado `calidad.certificados.leer`. En una solicitud o reporte usar el permiso de lectura y su ámbito correspondiente.
 
 | Operación | Ficha | Permiso | Entrada y resultado | Regla decisiva |
 | --- | --- | --- | --- | --- |
-| `POST /api/auth/sign-in/email` | A1-01 | Cuenta habilitada | `email` y `password` → sesión por cookie y respuesta del proveedor. | Error genérico con credencial inválida o cuenta inactiva. |
-| `POST /api/auth/sign-out` | A1-01 | Sesión activa | Cookie → cierre y retirada de la cookie por el proveedor. | La sesión anterior deja de autorizar peticiones. |
-| `GET /sesion` | A1-01 | Sesión activa | Cookie → `200 Sesion`. | `401` tras cierre o vencimiento. La salida contiene solo los campos de `Sesion`. |
-| `GET /archivos/{archivoId}` | A1-02 | Lectura del vínculo | ID → `200` binario con `Content-Type`, `Content-Disposition` de descarga y cabeceras privadas. | `404` para archivo ajeno. `403` si el recurso es del ámbito pero el actor carece del permiso de archivo. |
+| `POST /api/auth/sign-in/email` | B1-01 | Cuenta habilitada | `email` y `password` → sesión por cookie y respuesta del proveedor. | Error genérico con credencial inválida o cuenta inactiva. |
+| `POST /api/auth/sign-out` | B1-01 | Sesión activa | Cookie → cierre y retirada de la cookie por el proveedor. | La sesión anterior deja de autorizar peticiones. |
+| `GET /sesion` | B1-01 | Sesión activa | Cookie → `200 Sesion`. | `401` tras cierre o vencimiento. Incluye solo los campos de `Sesion` y usa `private, no-store`. Sesión revocada o cuenta inactiva devuelve 401. |
+| `GET /archivos/{archivoId}` | B3-01 para evidencia de HU07 | Lectura del vínculo | ID → `200` binario con `Content-Type`, `Content-Disposition` de descarga y cabeceras privadas. | `404` para archivo ajeno. `403` si el recurso es del ámbito pero el actor carece del permiso de archivo. |
 
 Las dos rutas de proveedor aplican si se ratifica Better Auth. Su handler va en `src/app/api/auth/[...all]/route.ts`. Registrar las rutas equivalentes si se adopta otra biblioteca. La recuperación de acceso tiene UI de referencia y se integra cuando se confirme el canal. [Better Auth y Next.js](https://better-auth.com/docs/integrations/next), [correo y contraseña en Better Auth](https://better-auth.com/docs/authentication/email-password).
 
@@ -45,12 +45,12 @@ HU01 y HU02. `ComponenteEntrada` contiene `numeroParte`, `descripcion`, `materia
 
 | Operación | Ficha | Permiso | Entrada y resultado | Regla decisiva |
 | --- | --- | --- | --- | --- |
-| `GET /catalogo/componentes` | A1-03 | `catalogo.leer` | Query `q?`, `materialId?`, `procesoId?`, paginación → `200 ComponenteResumen[]` por número de parte e ID. | Buscar parte o descripción. Vacío si el filtro no coincide. |
-| `GET /catalogo/componentes/{componenteId}` | A1-03 | `catalogo.leer` | ID → `200 Componente`. | Plano autorizado o `null`. |
-| `GET /catalogo/componentes/{componenteId}/historial` | A1-03 | `catalogo.leer` | ID y paginación → `200 Antecedente[]` de fecha más reciente a más antigua. | Omitir referencias fuera del permiso que exige su origen. |
-| `POST /catalogo/componentes` | B1-02 | `catalogo.crear` | JSON `ComponenteEntrada` → `201 Componente`. | `409 PARTE_DUPLICADA` en el ámbito confirmado. |
-| `PATCH /catalogo/componentes/{componenteId}` | B1-02 | `catalogo.editar` | JSON con campos modificados de `ComponenteEntrada` y `versionEsperada` → `200 Componente`. | Al menos un cambio. Cualquier cambio permitido de número de parte vuelve a validar unicidad. |
-| `PUT /catalogo/componentes/{componenteId}/plano-vigente` | B1-03 | `catalogo.planos.editar` | `revision` y `versionEsperada` con un adjunto multipart o `archivoId` por JSON → `200 { plano: Plano, version }`. | Carga válida activa una sola revisión vigente. Error de carga conserva la anterior. |
+| `GET /catalogo/componentes` | posterior | `catalogo.leer` | Query `q?`, `materialId?`, `procesoId?`, paginación → `200 ComponenteResumen[]` por número de parte e ID. | Buscar parte o descripción. Vacío si el filtro no coincide. |
+| `GET /catalogo/componentes/{componenteId}` | posterior | `catalogo.leer` | ID → `200 Componente`. | Plano autorizado o `null`. |
+| `GET /catalogo/componentes/{componenteId}/historial` | posterior | `catalogo.leer` | ID y paginación → `200 Antecedente[]` de fecha más reciente a más antigua. | Omitir referencias fuera del permiso que exige su origen. |
+| `POST /catalogo/componentes` | posterior | `catalogo.crear` | JSON `ComponenteEntrada` → `201 Componente`. | `409 PARTE_DUPLICADA` en el ámbito confirmado. |
+| `PATCH /catalogo/componentes/{componenteId}` | posterior | `catalogo.editar` | JSON con campos modificados de `ComponenteEntrada` y `versionEsperada` → `200 Componente`. | Al menos un cambio. Cualquier cambio permitido de número de parte vuelve a validar unicidad. |
+| `PUT /catalogo/componentes/{componenteId}/plano-vigente` | posterior | `catalogo.planos.editar` | `revision` y `versionEsperada` con un adjunto multipart o `archivoId` por JSON → `200 { plano: Plano, version }`. | Carga válida activa una sola revisión vigente. Error de carga conserva la anterior. |
 
 ### Órdenes iniciales
 
@@ -58,13 +58,13 @@ HU04. `PedidoAceptado` contiene `id`, `empresaId`, `referencia`, `fechaAceptacio
 
 | Operación | Ficha | Permiso | Entrada y resultado | Regla decisiva |
 | --- | --- | --- | --- | --- |
-| `GET /pedidos-aceptados` | B1-04 | `ordenes.crear` | Query `empresaId?`, `q?` y paginación → `200 PedidoAceptado[]` con saldo disponible, más recientes primero. | En S1 el pedido de prueba es persistente. S2 habilita el registro de aceptación. |
-| `GET /ordenes` | A1-04 | `ordenes.leer` | Query `estado?`, `desde?` y `hasta?` inclusive por fecha requerida, `prioridad?` y paginación → `200 Orden[]`. | Ordenar por fecha requerida, prioridad alta primero si coincide fecha, e ID estable. |
-| `POST /ordenes` | B1-05 | `ordenes.crear` | JSON `pedidoId`, `pedidoItemId?`, `componenteId`, `cantidad`, `fechaRequerida` y `prioridad?` → `201 Orden`. Clave opcional. | Resuelve ítem único si se omite el ID. `409 PEDIDO_NO_APTO` si no está aceptado o es incompatible. `409 SALDO_INSUFICIENTE` si excede el ítem. |
-| `GET /ordenes/{ordenId}` | B1-05 | `ordenes.leer` | ID → `200 Orden` y `referenciaPedido`. | Comparte el saldo y el estado con el listado. |
-| `PATCH /ordenes/{ordenId}` | B1-05 | `ordenes.editar` | JSON `cantidad?`, `fechaRequerida?`, `prioridad?` y `versionEsperada` → `200 Orden`. | Exigir algún cambio. `409 ESTADO_NO_PERMITE` fuera de estado pendiente. |
+| `GET /pedidos-aceptados` | B1-02 | `ordenes.crear` | Query `empresaId?`, `q?` y paginación → `200 PedidoAceptado[]` con ítems de saldo positivo, más recientes primero. Excluir referencias no aceptadas y fuera de ámbito antes de paginar. | En S1 el pedido de prueba es persistente. S2 habilita el registro de aceptación. |
+| `GET /ordenes` | B1-02 | `ordenes.leer` | Query `estado?`, `desde?` y `hasta?` inclusive por fecha requerida, `prioridad?` y paginación → `200 Orden[]`. | Ordenar por fecha requerida, prioridad alta primero si coincide fecha, e ID estable. |
+| `POST /ordenes` | B1-02 | `ordenes.crear` | JSON `pedidoId`, `pedidoItemId?`, `componenteId`, `cantidad`, `fechaRequerida` y `prioridad?` → `201 Orden`. Clave. | Resuelve ítem único si se omite el ID. `409 PEDIDO_NO_APTO` si no está aceptado o es incompatible. `409 SALDO_INSUFICIENTE` si excede el ítem. |
+| `GET /ordenes/{ordenId}` | B1-02 | `ordenes.leer` | ID → `200 Orden` y `referenciaPedido`. | Comparte el saldo y el estado con el listado. |
+| `PATCH /ordenes/{ordenId}` | B1-02 | `ordenes.editar` | JSON `cantidad?`, `fechaRequerida?`, `prioridad?` y `versionEsperada` → `200 Orden`. | Exigir algún cambio. `409 ESTADO_NO_PERMITE` fuera de estado pendiente. |
 
-## Sprint 2
+## Comercial de fase posterior
 
 ### Cálculo y versiones
 
@@ -76,13 +76,13 @@ HU03. El origen tiene `tipo`. Para `componente` enviar `componenteId` y `empresa
 
 | Operación | Ficha | Permiso | Entrada y resultado | Regla decisiva |
 | --- | --- | --- | --- | --- |
-| `GET /cotizaciones` | A2-02 | `cotizaciones.leer` o `cotizaciones.revisar` | Query `estado?`, `solicitudId?`, `componenteId?`, paginación → `200 Cotizacion[]` más recientes primero. | Permiso de revisión permite consultar versiones pendientes en su ámbito. |
-| `POST /cotizaciones/calcular` | A2-01 | `cotizaciones.editar` | JSON `{ origen, datos: DatosCalculo }` → `200 Calculo`. | Datos faltantes o vencidos generan advertencias. Entrada numérica inválida devuelve `422`. |
-| `POST /cotizaciones` | A2-02 | `cotizaciones.editar` | JSON `{ origen, datos: DatosCalculo, fechaPropuesta, referenciaEmite? }` → `201 { cotizacion, version }`. Clave opcional. | Recalcular y persistir primera versión con estado `borrador`. |
-| `GET /cotizaciones/{cotizacionId}` | A2-02 | `cotizaciones.leer` o `cotizaciones.revisar` | ID → `200 Cotizacion` con `versiones` resumidas por ID, número, estado y fecha. | Limitar lectura por alcance y permiso. |
-| `GET /cotizaciones/{cotizacionId}/versiones/{versionId}` | A2-02 | `cotizaciones.leer` o `cotizaciones.revisar` | IDs relacionados → `200 Version`. | Devuelve la versión exacta. ID de otra cotización devuelve `404`. |
-| `POST /cotizaciones/{cotizacionId}/versiones` | A2-02 | `cotizaciones.editar` | JSON `{ versionBaseId, datos: DatosCalculo, fechaPropuesta }` → `201 Version`. Clave opcional. | `409 VERSION_DESACTUALIZADA` si la base quedó atrás. |
-| `POST /cotizaciones/{cotizacionId}/versiones/{versionId}/envios-a-revision` | A2-03 | `cotizaciones.enviar_revision` | IDs → `201 { versionId, estado, enviadoEn }`. Clave opcional. | Borrador vigente pasa a `pendiente_revision`. Otro estado devuelve `409 ESTADO_NO_PERMITE`. |
+| `GET /cotizaciones` | posterior | `cotizaciones.leer` o `cotizaciones.revisar` | Query `estado?`, `solicitudId?`, `componenteId?`, paginación → `200 Cotizacion[]` más recientes primero. | Permiso de revisión permite consultar versiones pendientes en su ámbito. |
+| `POST /cotizaciones/calcular` | posterior | `cotizaciones.editar` | JSON `{ origen, datos: DatosCalculo }` → `200 Calculo`. | Datos faltantes o vencidos generan advertencias. Entrada numérica inválida devuelve `422`. |
+| `POST /cotizaciones` | posterior | `cotizaciones.editar` | JSON `{ origen, datos: DatosCalculo, fechaPropuesta, referenciaEmite? }` → `201 { cotizacion, version }`. Clave opcional. | Recalcular y persistir primera versión con estado `borrador`. |
+| `GET /cotizaciones/{cotizacionId}` | posterior | `cotizaciones.leer` o `cotizaciones.revisar` | ID → `200 Cotizacion` con `versiones` resumidas por ID, número, estado y fecha. | Limitar lectura por alcance y permiso. |
+| `GET /cotizaciones/{cotizacionId}/versiones/{versionId}` | posterior | `cotizaciones.leer` o `cotizaciones.revisar` | IDs relacionados → `200 Version`. | Devuelve la versión exacta. ID de otra cotización devuelve `404`. |
+| `POST /cotizaciones/{cotizacionId}/versiones` | posterior | `cotizaciones.editar` | JSON `{ versionBaseId, datos: DatosCalculo, fechaPropuesta }` → `201 Version`. Clave opcional. | `409 VERSION_DESACTUALIZADA` si la base quedó atrás. |
+| `POST /cotizaciones/{cotizacionId}/versiones/{versionId}/envios-a-revision` | posterior | `cotizaciones.enviar_revision` | IDs → `201 { versionId, estado, enviadoEn }`. Clave opcional. | Borrador vigente pasa a `pendiente_revision`. Otro estado devuelve `409 ESTADO_NO_PERMITE`. |
 
 ### Decisión publicación y pedido
 
@@ -90,32 +90,32 @@ HU11 y continuidad de HU04. `Decision` contiene `id`, `versionId`, `resultado`, 
 
 | Operación | Ficha | Permiso | Entrada y resultado | Regla decisiva |
 | --- | --- | --- | --- | --- |
-| `POST /cotizaciones/{cotizacionId}/versiones/{versionId}/decisiones` | B2-01 | `cotizaciones.decidir` | JSON `{ resultado, fechaConfirmada?, motivo? }` → `201 Decision`. Clave opcional. | `aprobar` exige fecha de la versión e importe elegible. `observar` o `rechazar` exige motivo. Una decisión incompatible devuelve `409 APROBACION_BLOQUEADA` o `409 ESTADO_NO_PERMITE`. |
-| `GET /cotizaciones/{cotizacionId}/versiones/{versionId}/vista-publicacion` | B2-02 | `cotizaciones.publicar` | IDs → `200 { elegible, motivos: string[], vista: CotizacionPublica o null }`. | Solo incluir campos publicables. Mostrar el motivo si aún no es elegible. |
-| `POST /cotizaciones/{cotizacionId}/versiones/{versionId}/publicaciones` | B2-02 | `cotizaciones.publicar` | IDs → `201 Publicacion`. Clave opcional. | `409 PUBLICACION_NO_PERMITIDA` sin aprobación vigente. La escritura deja una sola publicación activa por cotización. |
-| `POST /pedidos-aceptados` | B2-03 | `pedidos.registrar` | JSON `{ empresaId, referencia, fechaAceptacion, versionCotizacionId?, items: [{ componenteId, cantidad }] }` → `201 PedidoAceptado`. Clave opcional. | Registrar aceptación verificada. `409 PEDIDO_NO_APTO` si la fuente no corresponde. `409 REFERENCIA_DUPLICADA` en la misma empresa. |
+| `POST /cotizaciones/{cotizacionId}/versiones/{versionId}/decisiones` | posterior | `cotizaciones.decidir` | JSON `{ resultado, fechaConfirmada?, motivo? }` → `201 Decision`. Clave opcional. | `aprobar` exige fecha de la versión e importe elegible. `observar` o `rechazar` exige motivo. Una decisión incompatible devuelve `409 APROBACION_BLOQUEADA` o `409 ESTADO_NO_PERMITE`. |
+| `GET /cotizaciones/{cotizacionId}/versiones/{versionId}/vista-publicacion` | posterior | `cotizaciones.publicar` | IDs → `200 { elegible, motivos: string[], vista: CotizacionPublica o null }`. | Solo incluir campos publicables. Mostrar el motivo si aún no es elegible. |
+| `POST /cotizaciones/{cotizacionId}/versiones/{versionId}/publicaciones` | posterior | `cotizaciones.publicar` | IDs → `201 Publicacion`. Clave opcional. | `409 PUBLICACION_NO_PERMITIDA` sin aprobación vigente. La escritura deja una sola publicación activa por cotización. |
+| `POST /pedidos-aceptados` | posterior | `pedidos.registrar` | JSON `{ empresaId, referencia, fechaAceptacion, versionCotizacionId?, items: [{ componenteId, cantidad }] }` → `201 PedidoAceptado`. Clave opcional. | Registrar aceptación verificada. `409 PEDIDO_NO_APTO` si la fuente no corresponde. `409 REFERENCIA_DUPLICADA` en la misma empresa. |
 
 La versión publicada y la aceptación comercial son registros distintos. El cliente recibe únicamente la publicación activa. Para seguir el ciclo completo, reutilizar la publicación de prueba al preparar la aceptación y orden del mismo cliente. [Cotización y pedido](modelo-y-contratos.md#cotización-y-pedido).
 
-## Sprint 3
+## Programación, ejecución, calidad y materiales
 
 ### Planeamiento y ejecución
 
-HU05 y HU06. `Operacion` contiene `id`, `ordenId`, `secuencia` entera positiva, `procesoId`, `maquinaId`, `operarioId`, `fecha`, `turnoId: Id | null`, `inicio: Instante | null`, `fin: Instante | null`, `cantidadObjetivo` y `saldo`. Indicar fecha con turno, intervalo u ocupación de día si se desconoce el horario. `Programacion` devuelve `ordenId`, `prioridad`, `fechaPrevista: Fecha | null`, `operaciones: Operacion[]` y `version` de orden para la escritura. `Asignacion` añade el `numeroOrden` y nombre de la operación para planta.
+HU05 y HU06. `Operacion` contiene `id`, `ordenId`, `secuencia` entera positiva, `procesoId`, `maquinaId`, `operarioId`, `fecha`, `turnoId: Id | null`, `inicio: Instante | null`, `fin: Instante | null`, `cantidadObjetivo` `saldo`, `estado`, `version` y `asignacionId`. Indicar fecha con turno, intervalo u ocupación de día si se desconoce el horario. `Programacion` devuelve `ordenId`, `prioridad`, `fechaPrevista: Fecha | null`, `operaciones: Operacion[]` y `version` de orden para la escritura. `Asignacion` contiene `id`, `operacionId`, `maquinaId`, `operarioId`, ventana y turno. La proyección para planta añade `numeroOrden` y nombre de la operación.
 
-`Avance` contiene `id`, `operacionId`, `maquinaId`, `operarioId`, `cantidad` original, `duracionMin` original, `fechaEjecucion` como `Instante`, `cantidadEfectiva`, `duracionMinEfectiva` y `version`. `AjusteAvance` contiene `id`, `avanceId`, valores anteriores y aplicados de cantidad o duración, `motivo`, `autorId` y `creadoEn`.
+`Avance` contiene `id`, `operacionId`, `maquinaId`, `operarioId`, `cantidad` original, `duracionMin: decimal | null` histórica, `fechaEjecucion` como `Instante`, `cantidadEfectiva`, `duracionMinEfectiva: decimal | null` y `version`. `AjusteAvance` contiene `id`, `avanceId`, valores anteriores y aplicados de cantidad o duración, `motivo`, `autorId` y `creadoEn`.
 
 | Operación | Ficha | Permiso | Entrada y resultado | Regla decisiva |
 | --- | --- | --- | --- | --- |
-| `GET /ordenes/{ordenId}/programacion` | A3-01 | `produccion.programacion.leer` | ID → `200 Programacion`. | Operaciones por secuencia. Vacío al iniciar. |
-| `PUT /ordenes/{ordenId}/programacion` | A3-01 | `produccion.programar` | JSON `{ operaciones, prioridad, fechaPrevista, versionEsperada, confirmarConflicto?, motivo? }` → `200 Programacion`. Cada operación envía `id?`, `secuencia`, `procesoId`, `maquinaId`, `operarioId`, `fecha`, `turnoId?`, `inicio?` y `fin?`. | `409 CONFLICTO_PROGRAMACION` con advertencias visibles. Para confirmar un solape exigir `produccion.programar.conflicto` y motivo. |
-| `GET /planta/asignaciones` | A3-02 | `produccion.asignaciones.leer` | Query `fecha?`, `turnoId?` y paginación → `200 Asignacion[]` del operario de sesión. | Aplicar el filtro sobre las operaciones asignadas al actor. |
-| `GET /operaciones/{operacionId}/avances` | A3-02 | `produccion.avances.leer` | ID y paginación → `200 Avance[]` en orden cronológico. `meta` agrega `cantidadObjetivo` y `saldo`. | Permitir asignación propia o ámbito de supervisión ratificado. |
-| `POST /operaciones/{operacionId}/avances` | A3-02 | `produccion.avances.crear` | JSON `{ maquinaId, cantidad, duracionMin, fechaEjecucion }` → `201 { avance: Avance, saldoOperacion, orden: Orden }`. Clave. | Cantidad y minutos positivos. `409 SALDO_INSUFICIENTE` al superar el saldo. Validar estado y asignación. |
-| `POST /avances/{avanceId}/ajustes` | A3-02 | `produccion.avances.ajustar` | JSON `{ cantidad?, duracionMin?, motivo, versionEsperada }` → `201 { ajuste: AjusteAvance, avance: Avance, saldoOperacion, orden: Orden }`. Clave. | Al menos un cambio. Recalcular sin perder el original ni sobrepasar el saldo. |
-| `GET /operacion/resumen` | A3-03 | `produccion.resumen.leer` | Query `fecha?`, `turnoId?` → `200 { totalesPorEstado, etapas, ordenesPrioritarias, eventos }`. | Indicadores sin origen se muestran vacíos. La orden usa el mismo estado y saldo del listado. |
+| `GET /ordenes/{ordenId}/programacion` | B2-01 | `produccion.programacion.leer` | ID → `200 Programacion`. | Operaciones por secuencia. Vacío al iniciar. |
+| `PUT /ordenes/{ordenId}/programacion` | B2-01 | `produccion.programar` | JSON `{ operaciones, prioridad, fechaPrevista, versionEsperada, confirmarConflicto?, motivo? }` → `200 Programacion`. Cada operación envía `id?`, `secuencia`, `procesoId`, `maquinaId`, `operarioId`, `fecha`, `turnoId?`, `inicio?` y `fin?`. | `409 CONFLICTO_PROGRAMACION` con advertencias visibles. Bloquear solapes en el MVP. La excepción con permiso y motivo queda condicionada a ratificación. |
+| `GET /planta/asignaciones` | B2-02 | `produccion.asignaciones.leer` | Query `fecha?`, `turnoId?` y paginación → `200 Asignacion[]` del operario de sesión. | Aplicar el filtro sobre las operaciones asignadas al actor. |
+| `GET /operaciones/{operacionId}/avances` | B2-02 | `produccion.avances.leer` | ID y paginación → `200 Avance[]` en orden cronológico. `meta` agrega `cantidadObjetivo` y `saldo`. | Permitir asignación propia o ámbito de supervisión ratificado. |
+| `POST /operaciones/{operacionId}/avances` | B2-02 | `produccion.avances.crear` | JSON `{ maquinaId, cantidad, fechaEjecucion, duracionMin? }` → `201 { avance: Avance, saldoOperacion, orden: Orden }`. Clave. | Cantidad positiva. Minutos positivos si se admiten para un histórico. `409 SALDO_INSUFICIENTE` al superar el saldo. Validar estado y asignación. |
+| `POST /avances/{avanceId}/ajustes` | B2-02 | `produccion.avances.ajustar` | JSON `{ cantidad?, duracionMin?, motivo, versionEsperada }` → `201 { ajuste: AjusteAvance, avance: Avance, saldoOperacion, orden: Orden }`. Clave. | Al menos un cambio. En el MVP, ajustar antes del cierre; conservar original y validar saldos de pasos posteriores. |
+| `GET /operacion/resumen` | B2-02 | `produccion.resumen.leer` | Query `fecha?`, `turnoId?` → `200 { totalesPorEstado, etapas, ordenesPrioritarias, eventos }`. | Indicadores sin origen se muestran vacíos. La orden usa el mismo estado y saldo del listado. |
 
-En la programación, un conflicto confirmado conserva el motivo. Tras el primer avance, devolver `409 PROGRAMACION_CON_HISTORIAL` si el cambio elimina operaciones con historial o cambia la operación que determina el saldo final. En avances, comprobar saldo por operación y actualizar el agregado de orden. [Orden y producción](modelo-y-contratos.md#orden-y-producción).
+Si se ratifica la excepción, registrar el motivo junto con la asignación. Desde el primer evento o avance, devolver `409 PROGRAMACION_CON_HISTORIAL` si el cambio elimina operaciones con historial o cambia la operación que determina el saldo final. En avances, comprobar saldo por operación y actualizar el agregado de orden. [Orden y producción](modelo-y-contratos.md#orden-y-producción).
 
 ### Calidad trazabilidad y entrega
 
@@ -124,12 +124,12 @@ HU07. `Inspeccion` contiene `id`, `ordenId: Id | null`, `componenteId`, `fecha`,
 | Operación | Ficha | Permiso | Entrada y resultado | Regla decisiva |
 | --- | --- | --- | --- | --- |
 | `GET /calidad/inspecciones` | B3-01 | `calidad.inspecciones.leer` | Query `ordenId?`, `componenteId?`, `resultado?` y paginación → `200 Inspeccion[]`. | Filtrar por resultado efectivo y proteger certificados. |
-| `POST /calidad/inspecciones` | B3-01 | `calidad.inspecciones.crear` | JSON `{ ordenId?, componenteId?, fecha, resultado, observacion }` → `201 Inspeccion`. Clave opcional. | Requerir orden o componente. Si llegan ambos, validar relación. Certificado inicial pendiente. |
+| `POST /calidad/inspecciones` | B3-01 | `calidad.inspecciones.crear` | JSON `{ ordenId?, componenteId?, fecha, resultado, observacion, loteCodigo?, cantidadInspeccionada?, mediciones? }` → `201 Inspeccion`. Clave opcional. | Requerir orden o componente. Si llegan ambos, validar relación. Para inspección de orden, exigir cierre de su operación final. Certificado inicial pendiente. |
 | `GET /calidad/inspecciones/{inspeccionId}` | B3-01 | `calidad.inspecciones.leer` | ID → `200 Inspeccion`. | La ausencia de permiso de archivo devuelve certificado `null` en la proyección. |
 | `PUT /calidad/inspecciones/{inspeccionId}/certificado` | B3-01 | `calidad.certificados.editar` | `versionEsperada` con un adjunto multipart o `archivoId` por JSON → `200 Inspeccion`. | Actualizar a disponible tras confirmar el vínculo. |
-| `POST /calidad/inspecciones/{inspeccionId}/regularizaciones` | B3-01 | `calidad.regularizar` | JSON `{ resultado, motivo, evidenciaId?, versionEsperada }` → `201 { regularizacionId, inspeccion: Inspeccion }`. Clave opcional. | Conservar resultado original. Solo la resolución conforme cierra el bloqueo de esa inspección. |
-| `GET /trazabilidad` | B3-02 | `trazabilidad.leer` | Query exactamente uno entre `ordenId` y `componenteId`, más paginación → `200 Evento[]` por fecha ascendente e ID. | Filtrar cada evento por el permiso de lectura de su origen. |
-| `POST /ordenes/{ordenId}/entregas` | B3-02 | `ordenes.entregar` | JSON `{ fechaEntrega, referencia, identificacion: { tipo, codigo } }` → `201 { entrega: Entrega, orden: Orden }`. `tipo` es `pieza`, `lote` o `item`. Clave opcional. | `409 CALIDAD_BLOQUEA_ENTREGA` con no conformidad abierta. Comprobar saldo, condición de calidad y entrega previa en la misma transacción. |
+| `POST /calidad/inspecciones/{inspeccionId}/regularizaciones` | B3-01 | `calidad.regularizar` | JSON `{ resultado, motivo, evidenciaId?, versionEsperada }` → `201 { regularizacionId, inspeccion: Inspeccion, versionOrden: number o null }`. Clave opcional. | Conservar resultado original. Solo la resolución conforme cierra el bloqueo de esa inspección. |
+| `GET /trazabilidad` | B3-01 | `trazabilidad.leer` | Query exactamente uno entre `ordenId` y `componenteId`, más paginación → `200 Evento[]` por fecha ascendente e ID. | Filtrar cada evento por el permiso de lectura de su origen. |
+| `POST /ordenes/{ordenId}/entregas` | posterior | `ordenes.entregar` | JSON `{ fechaEntrega, referencia, identificacion: { tipo, codigo } }` → `201 { entrega: Entrega, orden: Orden }`. `tipo` es `pieza`, `lote` o `item`. Clave opcional. | `409 CALIDAD_BLOQUEA_ENTREGA` con no conformidad abierta. Comprobar saldo, condición de calidad y entrega previa en la misma transacción. |
 
 ### Materiales
 
@@ -137,11 +137,11 @@ HU08. `Consumo` contiene `id`, `ordenId`, `materialId`, `unidad`, `cantidad` ori
 
 | Operación | Ficha | Permiso | Entrada y resultado | Regla decisiva |
 | --- | --- | --- | --- | --- |
-| `GET /ordenes/{ordenId}/consumos` | B3-03 | `materiales.consumos.leer` | ID y paginación → `200 Consumo[]` con `meta.totales: TotalConsumo[]` de toda la orden. | Agrupar por material y unidad, incluso si los movimientos se paginan. |
-| `POST /ordenes/{ordenId}/consumos` | B3-03 | `materiales.consumos.crear` | JSON `{ materialId, unidad, cantidad, fecha }` → `201 Consumo`. Clave. | Cantidad decimal positiva y unidad admitida. `409 ESTADO_NO_PERMITE` en orden cerrada. |
-| `POST /consumos/{consumoId}/ajustes` | B3-03 | `materiales.consumos.ajustar` | JSON `{ cantidad, motivo, versionEsperada }` → `201 { ajuste: AjusteConsumo, consumo: Consumo }`. Clave. | Aceptar cero como anulación auditada. Conservar cantidad original y ajustar totales. |
+| `GET /ordenes/{ordenId}/consumos` | B3-02 | `materiales.consumos.leer` | ID y paginación → `200 Consumo[]` con `meta.totales: TotalConsumo[]` de toda la orden. | Agrupar por material y unidad, incluso si los movimientos se paginan. |
+| `POST /ordenes/{ordenId}/consumos` | B3-02 | `materiales.consumos.crear` | JSON `{ materialId, unidad, cantidad, fecha }` → `201 Consumo`. Clave. | Cantidad decimal positiva y unidad admitida. `409 ESTADO_NO_PERMITE` en orden cerrada. |
+| `POST /consumos/{consumoId}/ajustes` | B3-02 | `materiales.consumos.ajustar` | JSON `{ cantidad, motivo, versionEsperada }` → `201 { ajuste: AjusteConsumo, consumo: Consumo }`. Clave. | Aceptar cero como anulación auditada. Conservar cantidad original y ajustar totales. |
 
-## Sprint 4
+## Portal y posventa de fase posterior
 
 ### Solicitudes y seguimiento
 
@@ -151,15 +151,15 @@ HU14 y HU15. `SolicitudResumen` contiene `id`, `codigo`, `descripcion`, `cantida
 
 | Operación | Ficha | Permiso | Entrada y resultado | Regla decisiva |
 | --- | --- | --- | --- | --- |
-| `GET /portal/solicitudes` | A4-01 | `portal.solicitudes.leer` | Query `estado?` y paginación → `200 SolicitudResumen[]` más recientes primero. | Aplicar empresa de sesión y luego filtros. |
-| `POST /portal/solicitudes` | A4-01 | `portal.solicitudes.crear` | Multipart `datos: { descripcion, cantidad, contacto?, referencia? }` y adjuntos opcionales → `201 Solicitud`. Clave. | Cantidad entera positiva y contacto o referencia. Estado recibido y registro visible en Comercial. |
-| `GET /portal/solicitudes/{solicitudId}` | A4-01 | `portal.solicitudes.leer` | ID → `200 Solicitud`. | `404` para ID de otra empresa. |
-| `GET /comercial/solicitudes` | A4-01 | `comercial.solicitudes.leer` | Query `estado?`, `empresaId?` y paginación → `200 SolicitudResumen[]` con empresa autorizada. | Usa los mismos registros que el portal. |
-| `GET /comercial/solicitudes/{solicitudId}` | A4-01 | `comercial.solicitudes.leer` | ID → `200 Solicitud` con empresa autorizada. | El ID se usa al iniciar la cotización. |
-| `GET /portal/cotizaciones` | A4-02 | `portal.cotizaciones.leer` | Paginación → `200 CotizacionPublica[]` por publicación activa más reciente. | Excluir aprobadas sin publicación y las de otra empresa. |
-| `GET /portal/cotizaciones/{cotizacionId}` | A4-02 | `portal.cotizaciones.leer` | ID → `200 CotizacionPublica` obtenido de la publicación activa. | `404` si no hay publicación propia. Proyectar solo los campos previstos. |
-| `GET /portal/pedidos` | A4-02 | `portal.pedidos.leer` | Query `estado?` y paginación → `200 PedidoPublico[]` por fecha de aceptación descendente. | Mostrar solo estados generales permitidos. |
-| `GET /portal/pedidos/{pedidoId}` | A4-02 | `portal.pedidos.leer` | ID → `200 PedidoPublico` con entregas propias. | `fechaAprobada: null` si falta aprobación. Responder `404` para pedido ajeno. |
+| `GET /portal/solicitudes` | posterior | `portal.solicitudes.leer` | Query `estado?` y paginación → `200 SolicitudResumen[]` más recientes primero. | Aplicar empresa de sesión y luego filtros. |
+| `POST /portal/solicitudes` | posterior | `portal.solicitudes.crear` | Multipart `datos: { descripcion, cantidad, contacto?, referencia? }` y adjuntos opcionales → `201 Solicitud`. Clave. | Cantidad entera positiva y contacto o referencia. Estado recibido y registro visible en Comercial. |
+| `GET /portal/solicitudes/{solicitudId}` | posterior | `portal.solicitudes.leer` | ID → `200 Solicitud`. | `404` para ID de otra empresa. |
+| `GET /comercial/solicitudes` | posterior | `comercial.solicitudes.leer` | Query `estado?`, `empresaId?` y paginación → `200 SolicitudResumen[]` con empresa autorizada. | Usa los mismos registros que el portal. |
+| `GET /comercial/solicitudes/{solicitudId}` | posterior | `comercial.solicitudes.leer` | ID → `200 Solicitud` con empresa autorizada. | El ID se usa al iniciar la cotización. |
+| `GET /portal/cotizaciones` | posterior | `portal.cotizaciones.leer` | Paginación → `200 CotizacionPublica[]` por publicación activa más reciente. | Excluir aprobadas sin publicación y las de otra empresa. |
+| `GET /portal/cotizaciones/{cotizacionId}` | posterior | `portal.cotizaciones.leer` | ID → `200 CotizacionPublica` obtenido de la publicación activa. | `404` si no hay publicación propia. Proyectar solo los campos previstos. |
+| `GET /portal/pedidos` | posterior | `portal.pedidos.leer` | Query `estado?` y paginación → `200 PedidoPublico[]` por fecha de aceptación descendente. | Mostrar solo estados generales permitidos. |
+| `GET /portal/pedidos/{pedidoId}` | posterior | `portal.pedidos.leer` | ID → `200 PedidoPublico` con entregas propias. | `fechaAprobada: null` si falta aprobación. Responder `404` para pedido ajeno. |
 
 La portada del portal usa estas consultas directamente en el servidor. Los adjuntos confirmados se abren con el endpoint de archivos de S1. Para evitar exponer datos comerciales internos, materializar la proyección pública antes de devolver JSON o propiedades a un componente de cliente.
 
@@ -171,25 +171,51 @@ HU09, HU10 y HU12. `Reporte` contiene `id`, `codigo`, `tipo`, `fuente` (`cliente
 
 | Operación | Ficha | Permiso | Entrada y resultado | Regla decisiva |
 | --- | --- | --- | --- | --- |
-| `GET /portal/reportes` | B4-02 | `portal.reportes.leer` | Query `estado?` y paginación → `200 ReportePublico[]` del canal portal de la empresa. | Filtrar después de delimitar la empresa. |
-| `POST /portal/reportes` | B4-02 | `portal.reportes.crear` | Multipart `datos: { entregaId?, pedidoId?, componenteId?, tipo, valoracion?, observacion?, horasUso? }` y fotos opcionales para incidencia → `201 ReportePublico`. Clave. | Resolver una entrega propia. `encuesta` exige entero 1–5. `incidencia` exige observación. `horasUso` ausente o `null` queda desconocido. |
-| `GET /portal/reportes/{reporteId}` | B4-02 | `portal.reportes.leer` | ID → `200 ReportePublico`. | Excluir notas internas y devolver `404` para reporte ajeno o de canal interno. |
-| `GET /posventa/reportes` | B4-01 | `posventa.reportes.leer` | Query `empresaId?`, `componenteId?`, `estado?`, `fuente?` y paginación → `200 Reporte[]` por fecha descendente. | Conservar y distinguir fuente y condición del vínculo. |
-| `POST /posventa/reportes` | B4-01 | `posventa.reportes.crear` | Multipart `datos: { fuente, fechaReporte, observacion, horasUso?, entregaId?, empresaId?, pedidoId?, componenteId? }` y evidencia opcional → `201 Reporte`. Clave. | Fijar canal interno. Si falta identificar la entrega, conservar los datos disponibles con vínculo pendiente. |
-| `GET /posventa/reportes/{reporteId}` | B4-01 | `posventa.reportes.leer` | ID → `200 Reporte`. | Conservar fuente, texto recibido y enlaces a evidencia autorizada. |
-| `PATCH /posventa/reportes/{reporteId}/vinculo` | B4-01 | `posventa.reportes.vincular` | JSON `{ entregaId, motivo, versionEsperada }` → `200 Reporte`. | `409 VINCULO_INCOMPATIBLE` si contradice la empresa, pedido o componente ya confirmado. |
-| `GET /posventa/reportes/{reporteId}/evaluaciones` | B4-03 | `posventa.evaluaciones.leer` | ID y paginación → `200 Evaluacion[]` de más reciente a más antigua. | Conservar decisiones anteriores y recomendación vinculada. |
-| `POST /posventa/reportes/{reporteId}/evaluaciones` | B4-03 | `posventa.evaluaciones.crear` | JSON `{ resultado, conclusion, recomendacion?, versionEsperada }` → `201 { evaluacion: Evaluacion, estadoReporte, version }`. Clave opcional. | `validado`, `observado` o `rechazado` cambia estado. `aclaracion` deja pendiente y agrega historial. Solo una evaluación validada admite recomendación validada. |
+| `GET /portal/reportes` | posterior | `portal.reportes.leer` | Query `estado?` y paginación → `200 ReportePublico[]` del canal portal de la empresa. | Filtrar después de delimitar la empresa. |
+| `POST /portal/reportes` | posterior | `portal.reportes.crear` | Multipart `datos: { entregaId?, pedidoId?, componenteId?, tipo, valoracion?, observacion?, horasUso? }` y fotos opcionales para incidencia → `201 ReportePublico`. Clave. | Resolver una entrega propia. `encuesta` exige entero 1–5. `incidencia` exige observación. `horasUso` ausente o `null` queda desconocido. |
+| `GET /portal/reportes/{reporteId}` | posterior | `portal.reportes.leer` | ID → `200 ReportePublico`. | Excluir notas internas y devolver `404` para reporte ajeno o de canal interno. |
+| `GET /posventa/reportes` | posterior | `posventa.reportes.leer` | Query `empresaId?`, `componenteId?`, `estado?`, `fuente?` y paginación → `200 Reporte[]` por fecha descendente. | Conservar y distinguir fuente y condición del vínculo. |
+| `POST /posventa/reportes` | posterior | `posventa.reportes.crear` | Multipart `datos: { fuente, fechaReporte, observacion, horasUso?, entregaId?, empresaId?, pedidoId?, componenteId? }` y evidencia opcional → `201 Reporte`. Clave. | Fijar canal interno. Si falta identificar la entrega, conservar los datos disponibles con vínculo pendiente. |
+| `GET /posventa/reportes/{reporteId}` | posterior | `posventa.reportes.leer` | ID → `200 Reporte`. | Conservar fuente, texto recibido y enlaces a evidencia autorizada. |
+| `PATCH /posventa/reportes/{reporteId}/vinculo` | posterior | `posventa.reportes.vincular` | JSON `{ entregaId, motivo, versionEsperada }` → `200 Reporte`. | `409 VINCULO_INCOMPATIBLE` si contradice la empresa, pedido o componente ya confirmado. |
+| `GET /posventa/reportes/{reporteId}/evaluaciones` | posterior | `posventa.evaluaciones.leer` | ID y paginación → `200 Evaluacion[]` de más reciente a más antigua. | Conservar decisiones anteriores y recomendación vinculada. |
+| `POST /posventa/reportes/{reporteId}/evaluaciones` | posterior | `posventa.evaluaciones.crear` | JSON `{ resultado, conclusion, recomendacion?, versionEsperada }` → `201 { evaluacion: Evaluacion, estadoReporte, version }`. Clave opcional. | `validado`, `observado` o `rechazado` cambia estado. `aclaracion` deja pendiente y agrega historial. Solo una evaluación validada admite recomendación validada. |
 
 Para el reporte cliente, indicar `entregaId` o `pedidoId` con componente cuando resulte necesario identificar una única entrega. Si falta resolver la entrega con esos datos, devolver `422`. Usar `404` cuando el recurso esté fuera del ámbito. La fecha del reporte cliente la asigna el servidor al recibirlo. Para el registro interno, el servidor asigna `tipo: seguimiento` al crear el reporte de ese canal.
 
-## Sprint 5
+## Extensiones del MVP industrial
 
-`A5-01` y `B5-01` prueban las rutas de los cuatro sprints con los mismos registros de principio a fin. A verifica acceso, aislamiento, proyección pública y caché. B verifica integridad de pedido, orden, saldo, calidad, entrega y evaluación. [Datos de prueba](modelo-y-contratos.md#datos-de-prueba-compartidos).
+HU06 separa eventos y avances. `EventoOperacion` devuelve `id`, `operacionId`, `tipo`, `secuencia`, `ocurridoEn` y `actorId`. El servidor asigna autor e instante; el orden efectivo se decide por secuencia persistida. `Avance.duracionMin` se conserva en lectura como proyección histórica. En una operación con eventos, el tiempo de operación se calcula desde eventos y no se suman duraciones de avances al resumen. La entrada previa de duración se admite solo para registros históricos sin eventos; cuando se migran pantallas se omite ese campo para ejecuciones con eventos.
+
+HU18 documenta una interfaz candidata para discutir con HANEX. Sus rutas, archivos y pruebas quedan fuera de la línea base.
+
+HU07 amplía `Inspeccion` con `loteCodigo`, `cantidadInspeccionada` y `mediciones: [{ caracteristica, valor, unidad, toleranciaMin?, toleranciaMax? }]`. En inspecciones nuevas de orden, lote y cantidad son obligatorios. Un control general o histórico sin lote conserva su evidencia y no acredita liberación. `Liberacion` devuelve `id, inspeccionId, ordenId, loteCodigo, cantidad, actorId, creadaEn`. `Recepcion` devuelve `id, ordenId, liberacionId, loteCodigo, cantidad, referencia, actorId, recibidaEn`. Cantidades de piezas son enteras positivas.
+
+| Ruta | Ficha | Permiso | Entrada y salida | Regla |
+| --- | --- | --- | --- | --- |
+| `GET /operaciones/{operacionId}/eventos` | B2-02 | `produccion.avances.leer` | Paginación → `200 EventoOperacion[]`. | Asignación propia o ámbito de supervisión. |
+| `POST /operaciones/{operacionId}/eventos` | B2-02 | `produccion.eventos.crear` | `{ tipo: inicio / pausa / reanudacion / finalizacion, versionEsperada }` → `201 { evento, estado, version }`. Clave. | `409 ESTADO_NO_PERMITE` al romper la secuencia o intentar cerrar con saldo. Un evento no modifica cantidades. |
+| `GET /operaciones/{operacionId}/instrucciones` | condicional HU18, sin ficha asignada | `produccion.instrucciones.leer` | Paginación → `200 Vinculo[]`; cada vínculo incluye `id`, `operacionId`, `revisionId` y metadatos autorizados del archivo. | Asignación o alcance autorizado; descarga revalida. |
+| `PUT /operaciones/{operacionId}/instrucciones/{revisionId}` | condicional HU18, sin ficha asignada | `produccion.instrucciones.vincular` | `{ versionEsperada }` → `200 { vinculo, version }`. | Revisión aprobada y privada; conservar historial ejecutado. |
+| `POST /calidad/inspecciones/{inspeccionId}/liberaciones` | B3-01 | `calidad.liberar` | `{ cantidad, versionEsperada }` → `201 { liberacion, version }`. Clave. | `409 CALIDAD_BLOQUEA_RECEPCION` para lote bloqueado; validar saldo conforme. |
+| `GET /ordenes/{ordenId}/recepciones` | B3-01 | `produccion.recepciones.leer` | Paginación → `200 Recepcion[]`. | Incluye totales por lote y saldo liberado en meta, más `versionOrden` para la escritura. |
+| `POST /ordenes/{ordenId}/recepciones` | B3-01 | `produccion.recepciones.crear` | `{ liberacionId, cantidad, referencia, versionEsperada }` → `201 { recepcion, version }`. Clave. | `409 SALDO_INSUFICIENTE` por exceso, `409 CALIDAD_BLOQUEA_RECEPCION` por bloqueo y `409 RECEPCION_DUPLICADA` para referencia repetida con otra clave en la misma orden y lote. |
+| `POST /referencias/importaciones/vista-previa` | B4-01 | `pedidos.registrar` | Archivo sintético → `200 { huella, filasValidas, errores: [{ fila, campo, mensaje }] }`. | Valida todas las filas sin crear referencias. |
+| `POST /referencias/importaciones` | B4-01 | `pedidos.registrar` | Mismo archivo y huella → `201 { importacionId, referenciasCreadas }`. Clave. | Revalida y aplica en transacción; huella distinta o referencia repetida devuelve 409. |
+
+En liberación y recepción, `versionEsperada` y la `version` devuelta pertenecen a la orden. Los cambios efectivos de calidad y recepción incrementan esa versión. La regularización compara la versión de la inspección y devuelve además `versionOrden` cuando afecta a una orden. La escritura valida de nuevo saldo y bloqueo bajo el mismo control de concurrencia. Un reintento autorizado e idéntico recupera el resultado original antes de comparar versiones actuales. Cada recepción parcial exige referencia propia; se compara tras retirar espacios externos y normalizar mayúsculas. El saldo de liberación se comprueba por ID y lote, y la referencia es única por orden y lote.
+
+El resumen de HU19 extiende la proyección de B2-02 con cantidades objetivo, procesadas, conformes, liberadas, recibidas y entregadas por orden. El saldo de producción se conserva y las nuevas métricas tienen origen explícito. El acceso a usuarios y roles requiere capacidad independiente `identidad.roles.administrar`; su mantenimiento inicial puede hacerse con el seed antes de diseñar interfaz de administración.
+
+Compatibilidad: la aplicación actual no consume estos endpoints. Se mantienen las rutas y contratos de fases posteriores para su revisión. Los requisitos nuevos de lote en inspección de orden y eventos en ejecución deben integrarse junto con las pantallas A2-02 y A3-01 antes de publicar esas operaciones. El recorrido de solo lectura de esta rama importa un caso de ejemplo y no usa HTTP.
+
+## Verificación de interoperabilidad
+
+`A4-02` y `B4-02` verifican el recorrido interno con los mismos registros. A prueba navegación y presentación; B prueba permisos, persistencia, cantidades y bloqueos. Las pruebas de publicación y entrega externa se programan con sus historias. [Datos de prueba](modelo-y-contratos.md#datos-de-prueba-compartidos).
 
 ## Ejemplos de intercambio
 
-Crear una orden desde el ítem de un pedido apto. Si la interfaz envía `Idempotency-Key`, conservar la misma clave desde el primer intento hasta su confirmación.
+Crear una orden desde el ítem de un pedido apto. Enviar `Idempotency-Key` y conservar la misma clave desde el primer intento hasta su confirmación.
 
 ```json
 {

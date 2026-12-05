@@ -1,7 +1,11 @@
 import { QuoteDraftForm } from '@/modules/comercial/commercial-views';
 import { listarComponentes } from '@/modules/catalogo/catalog-service';
 import { listarSolicitudesComercial } from '@/modules/portal/requests-service';
-import { canAccessEmpresa, requireInternalPageAccess } from '@/server/auth/guards';
+import {
+  canAccessEmpresa,
+  hasPermission,
+  requireInternalPageAccess,
+} from '@/server/auth/guards';
 import { readState } from '@/server/db/storage';
 import { queryValue } from '@/ui/query';
 
@@ -20,7 +24,17 @@ export default async function NewQuotePage({
     .filter((e) => e.activa && canAccessEmpresa(actor, e.id))
     .map((e) => ({ id: e.id, nombre: e.nombre }));
 
-  const compRes = await listarComponentes(actor, {}, { pagina: 1, limite: 100 });
+  const componentes = hasPermission(actor, 'catalogo.leer')
+    ? (await listarComponentes(actor, {}, { pagina: 1, limite: 100 })).items.map((c) => ({
+        id: c.id,
+        numeroParte: c.numeroParte,
+        nombre: c.nombre,
+      }))
+    : db.componentes.map((c) => ({
+        id: c.id,
+        numeroParte: c.numeroParte,
+        nombre: c.nombre,
+      }));
   const solRes = await listarSolicitudesComercial(actor, {}, { pagina: 1, limite: 100 });
 
   return (
@@ -28,11 +42,7 @@ export default async function NewQuotePage({
       part={queryValue(parte)}
       request={queryValue(solicitud)}
       empresas={empresas}
-      componentes={compRes.items.map((c) => ({
-        id: c.id,
-        numeroParte: c.numeroParte,
-        nombre: c.nombre,
-      }))}
+      componentes={componentes}
       solicitudes={solRes.items.map((s) => ({
         id: s.id,
         codigo: s.codigo,
@@ -41,6 +51,7 @@ export default async function NewQuotePage({
         cantidad: s.cantidad,
         descripcion: s.descripcion,
       }))}
+      permisos={actor.permisos}
     />
   );
 }

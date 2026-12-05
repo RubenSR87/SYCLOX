@@ -36,6 +36,7 @@ export default async function ProgressPage({
       canReadOrder={hasPermission(actor, 'ordenes.leer')}
       canCreateEvents={hasPermission(actor, 'produccion.eventos.crear')}
       canCreateProgress={hasPermission(actor, 'produccion.avances.crear')}
+      permisos={actor.permisos}
       initialOperacionId={data.operaciones.find((item) => item.id === operacion)?.id}
       actorId={actor.usuarioId}
     />

@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import type { PermisoCodigo } from '@/server/db/types';
+import { buildOrderFlowSteps } from '@/modules/flujo/workflow-config';
+import { FlowStepper } from '@/ui/flow-stepper';
 import {
   ArrowLeft,
   CalendarDays,
@@ -77,6 +79,12 @@ export function OrderView({
   const canReadQuality = hasPerm('calidad.inspecciones.leer');
   const canReadReceptions = hasPerm('produccion.recepciones.leer');
   const canReadMaterials = hasPerm('materiales.consumos.leer');
+  const orderFlow = buildOrderFlowSteps({
+    numeroOrden: order.numeroOrden,
+    estadoOrden: order.estado,
+    activeStepId: 'orden',
+    permisos,
+  });
 
   return (
     <>
@@ -99,6 +107,13 @@ export function OrderView({
           </ButtonLink>
         )}
       </PageHeading>
+      <FlowStepper
+        eyebrow={`Flujo de orden · ${order.numeroOrden}`}
+        title="Secuencia operativa"
+        steps={orderFlow.steps}
+        previous={orderFlow.previous}
+        next={orderFlow.next}
+      />
       <div className="columns">
         <Panel
           title="Ejecución registrada"

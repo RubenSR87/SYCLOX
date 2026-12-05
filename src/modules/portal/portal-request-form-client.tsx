@@ -4,6 +4,8 @@ import { useRouter } from 'next/navigation';
 import { Send } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import { DataCells } from '@/ui/primitives';
+import { StepWizard } from '@/ui/step-wizard';
 
 export function PortalRequestFormClient({ defaultEmail }: { defaultEmail?: string }) {
   const router = useRouter();
@@ -84,78 +86,133 @@ export function PortalRequestFormClient({ defaultEmail }: { defaultEmail?: strin
         setErrorMessage(null);
       }}
     >
-      <div className="form-grid">
-        <div className="field">
-          <label htmlFor="sol-referencia">Referencia o pieza</label>
-          <input
-            id="sol-referencia"
-            value={referencia}
-            placeholder="Ej. REQ-2026-01 o NP-DEMO-01"
-            onChange={(e) => setReferencia(e.target.value)}
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="sol-cantidad">Cantidad</label>
-          <input
-            id="sol-cantidad"
-            type="number"
-            min={1}
-            required
-            value={cantidad}
-            onChange={(e) => setCantidad(e.target.value)}
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="sol-contacto">Correo de contacto</label>
-          <input
-            id="sol-contacto"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="sol-telefono">Teléfono (opcional)</label>
-          <input
-            id="sol-telefono"
-            value={telefono}
-            onChange={(e) => setTelefono(e.target.value)}
-          />
-        </div>
-        <div className="field field--wide">
-          <label htmlFor="sol-adjunto">Planos o especificaciones (PDF, PNG, JPEG · máx. 5)</label>
-          <input
-            id="sol-adjunto"
-            type="file"
-            multiple
-            accept=".pdf,.png,.jpg,.jpeg"
-            onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
-          />
-        </div>
-        <div className="field field--wide">
-          <label htmlFor="sol-detalle">Descripción y requisitos</label>
-          <textarea
-            id="sol-detalle"
-            rows={4}
-            required
-            value={descripcion}
-            onChange={(e) => setDescripcion(e.target.value)}
-          />
-        </div>
-      </div>
-
-      {errorMessage && (
-        <p className="access-error" role="alert">
-          {errorMessage}
-        </p>
-      )}
-
-      <div className="actions form-actions">
-        <button className="button button--primary" type="submit" disabled={submitting}>
-          <Send size={17} aria-hidden="true" />
-          {submitting ? 'Enviando solicitud...' : 'Enviar solicitud'}
-        </button>
-      </div>
+      <StepWizard
+        submitLabel="Enviar solicitud"
+        submittingLabel="Enviando solicitud..."
+        submitting={submitting}
+        errorMessage={errorMessage}
+        submitIcon={<Send size={17} aria-hidden="true" />}
+        steps={[
+          {
+            id: 'pieza',
+            title: 'Requerimiento',
+            subtitle: 'Pieza y cantidad',
+            validate: () => {
+              if (!Number.isFinite(Number(cantidad)) || Number(cantidad) < 1) {
+                return 'Ingresa una cantidad válida mayor o igual a 1.';
+              }
+              if (!descripcion.trim()) {
+                return 'Describe el componente o requisitos técnicos antes de continuar.';
+              }
+              return null;
+            },
+            content: (
+              <div className="form-grid">
+                <div className="field">
+                  <label htmlFor="sol-referencia">Referencia o pieza</label>
+                  <input
+                    id="sol-referencia"
+                    value={referencia}
+                    placeholder="Ej. REQ-2026-01 o NP-DEMO-01"
+                    onChange={(e) => setReferencia(e.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="sol-cantidad">Cantidad</label>
+                  <input
+                    id="sol-cantidad"
+                    type="number"
+                    min={1}
+                    required
+                    value={cantidad}
+                    onChange={(e) => setCantidad(e.target.value)}
+                  />
+                </div>
+                <div className="field field--wide">
+                  <label htmlFor="sol-detalle">Descripción y requisitos</label>
+                  <textarea
+                    id="sol-detalle"
+                    rows={4}
+                    required
+                    value={descripcion}
+                    onChange={(e) => setDescripcion(e.target.value)}
+                  />
+                </div>
+              </div>
+            ),
+          },
+          {
+            id: 'contacto',
+            title: 'Planos y contacto',
+            subtitle: 'Adjuntos y canal',
+            validate: () => {
+              if (email.trim() && !email.includes('@')) {
+                return 'Ingresa un correo de contacto válido.';
+              }
+              return null;
+            },
+            content: (
+              <div className="form-grid">
+                <div className="field">
+                  <label htmlFor="sol-contacto">Correo de contacto</label>
+                  <input
+                    id="sol-contacto"
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="sol-telefono">Teléfono (opcional)</label>
+                  <input
+                    id="sol-telefono"
+                    value={telefono}
+                    onChange={(e) => setTelefono(e.target.value)}
+                  />
+                </div>
+                <div className="field field--wide">
+                  <label htmlFor="sol-adjunto">
+                    Planos o especificaciones (PDF, PNG, JPEG · máx. 5)
+                  </label>
+                  <input
+                    id="sol-adjunto"
+                    type="file"
+                    multiple
+                    accept=".pdf,.png,.jpg,.jpeg"
+                    onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
+                  />
+                  {files.length > 0 && (
+                    <small className="muted">
+                      {files.length} archivo(s) listo(s): {files.map((f) => f.name).join(', ')}
+                    </small>
+                  )}
+                </div>
+              </div>
+            ),
+          },
+          {
+            id: 'confirmar',
+            title: 'Confirmación',
+            subtitle: 'Revisar y enviar',
+            content: (
+              <div className="stack">
+                <DataCells
+                  items={[
+                    { label: 'Referencia', value: referencia.trim() || 'Sin referencia' },
+                    { label: 'Cantidad', value: `${cantidad} uds.` },
+                    { label: 'Contacto', value: email.trim() || telefono.trim() || 'No indicado' },
+                    {
+                      label: 'Adjuntos',
+                      value: files.length ? `${files.length} archivo(s)` : 'Sin archivos',
+                    },
+                  ]}
+                />
+                <p className="small muted">{descripcion.trim()}</p>
+              </div>
+            ),
+          },
+        ]}
+      />
     </form>
   );
 }

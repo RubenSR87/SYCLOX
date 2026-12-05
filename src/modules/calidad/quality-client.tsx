@@ -5,6 +5,7 @@ import { AlertTriangle, Check, FileUp, Plus, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Callout, DataCells, Status, type Tone } from '@/ui/primitives';
+import { StepWizard } from '@/ui/step-wizard';
 import {
   createHttpQualityPort,
   type EventoTrazabilidad,
@@ -540,118 +541,159 @@ export function NewInspectionFormClient({
         setFeedback(null);
       }}
     >
-      <div className="form-grid">
-        <div className="field">
-          <label htmlFor="qa-orden">Orden asociada</label>
-          <select
-            id="qa-orden"
-            value={ordenId}
-            onChange={(e) => setOrdenId(e.target.value)}
-            required
-          >
-            {ordenes.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.numeroOrden} · {o.numeroParte}
-                {o.estado ? ` (${o.estado})` : ''}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="qa-lote">Código de lote</label>
-          <input
-            id="qa-lote"
-            required
-            value={loteCodigo}
-            onChange={(e) => setLoteCodigo(e.target.value)}
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="qa-cant">Cantidad inspeccionada</label>
-          <input
-            id="qa-cant"
-            type="number"
-            min={1}
-            required
-            value={cantidadInspeccionada}
-            onChange={(e) => setCantidadInspeccionada(e.target.value)}
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="qa-fecha">Fecha de inspección</label>
-          <input
-            id="qa-fecha"
-            type="date"
-            required
-            value={fecha}
-            onChange={(e) => setFecha(e.target.value)}
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="qa-resultado">Resultado</label>
-          <select
-            id="qa-resultado"
-            value={resultado}
-            onChange={(e) => setResultado(e.target.value as ResultadoInspeccion)}
-          >
-            <option value="conforme">Conforme</option>
-            <option value="observada">Observada</option>
-            <option value="no_conforme">No conforme</option>
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="qa-med-car">Característica medida</label>
-          <input
-            id="qa-med-car"
-            value={caracteristica}
-            onChange={(e) => setCaracteristica(e.target.value)}
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="qa-med-val">Valor medido</label>
-          <input
-            id="qa-med-val"
-            value={valorMedido}
-            onChange={(e) => setValorMedido(e.target.value)}
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="qa-med-uni">Unidad</label>
-          <input
-            id="qa-med-uni"
-            value={unidadMedida}
-            onChange={(e) => setUnidadMedida(e.target.value)}
-          />
-        </div>
-        <div className="field field--wide">
-          <label htmlFor="qa-obs">Observaciones</label>
-          <textarea
-            id="qa-obs"
-            rows={3}
-            required
-            value={observacion}
-            onChange={(e) => setObservacion(e.target.value)}
-          />
-        </div>
-      </div>
+      <StepWizard
+        submitLabel="Registrar inspección"
+        submittingLabel="Registrando inspección..."
+        submitting={submitting}
+        errorMessage={errorMessage}
+        submitIcon={<Plus size={17} aria-hidden="true" />}
+        steps={[
+          {
+            id: 'lote',
+            title: 'Orden y lote',
+            subtitle: 'Identificación del lote',
+            validate: () => {
+              if (!ordenId) return 'Selecciona la orden asociada.';
+              if (!loteCodigo.trim()) return 'Ingresa el código de lote.';
+              if (!Number.isFinite(Number(cantidadInspeccionada)) || Number(cantidadInspeccionada) < 1) {
+                return 'La cantidad inspeccionada debe ser mayor o igual a 1.';
+              }
+              if (!fecha) return 'Indica la fecha de inspección.';
+              return null;
+            },
+            content: (
+              <div className="form-grid">
+                <div className="field">
+                  <label htmlFor="qa-orden">Orden asociada</label>
+                  <select
+                    id="qa-orden"
+                    value={ordenId}
+                    onChange={(e) => setOrdenId(e.target.value)}
+                    required
+                  >
+                    {ordenes.map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {o.numeroOrden} · {o.numeroParte}
+                        {o.estado ? ` (${o.estado})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="qa-lote">Código de lote</label>
+                  <input
+                    id="qa-lote"
+                    required
+                    value={loteCodigo}
+                    onChange={(e) => setLoteCodigo(e.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="qa-cant">Cantidad inspeccionada</label>
+                  <input
+                    id="qa-cant"
+                    type="number"
+                    min={1}
+                    required
+                    value={cantidadInspeccionada}
+                    onChange={(e) => setCantidadInspeccionada(e.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="qa-fecha">Fecha de inspección</label>
+                  <input
+                    id="qa-fecha"
+                    type="date"
+                    required
+                    value={fecha}
+                    onChange={(e) => setFecha(e.target.value)}
+                  />
+                </div>
+              </div>
+            ),
+          },
+          {
+            id: 'mediciones',
+            title: 'Mediciones y veredicto',
+            subtitle: 'Control dimensional',
+            content: (
+              <div className="form-grid">
+                <div className="field">
+                  <label htmlFor="qa-resultado">Resultado</label>
+                  <select
+                    id="qa-resultado"
+                    value={resultado}
+                    onChange={(e) => setResultado(e.target.value as ResultadoInspeccion)}
+                  >
+                    <option value="conforme">Conforme</option>
+                    <option value="observada">Observada</option>
+                    <option value="no_conforme">No conforme</option>
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="qa-med-car">Característica medida</label>
+                  <input
+                    id="qa-med-car"
+                    value={caracteristica}
+                    onChange={(e) => setCaracteristica(e.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="qa-med-val">Valor medido</label>
+                  <input
+                    id="qa-med-val"
+                    value={valorMedido}
+                    onChange={(e) => setValorMedido(e.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="qa-med-uni">Unidad</label>
+                  <input
+                    id="qa-med-uni"
+                    value={unidadMedida}
+                    onChange={(e) => setUnidadMedida(e.target.value)}
+                  />
+                </div>
+              </div>
+            ),
+          },
+          {
+            id: 'confirmar',
+            title: 'Observaciones y registro',
+            subtitle: 'Confirmar inspección',
+            content: (
+              <div className="stack">
+                <DataCells
+                  items={[
+                    { label: 'Orden', value: selectedOrder?.numeroOrden ?? ordenId },
+                    { label: 'Lote', value: loteCodigo },
+                    { label: 'Cantidad', value: `${cantidadInspeccionada} uds.` },
+                    { label: 'Resultado', value: resultado },
+                  ]}
+                />
+                <div className="form-grid">
+                  <div className="field field--wide">
+                    <label htmlFor="qa-obs">Observaciones</label>
+                    <textarea
+                      id="qa-obs"
+                      rows={3}
+                      required
+                      value={observacion}
+                      onChange={(e) => setObservacion(e.target.value)}
+                    />
+                  </div>
+                </div>
+              </div>
+            ),
+          },
+        ]}
+      />
 
-      {errorMessage && (
-        <p className="access-error" role="alert">
-          {errorMessage}
-        </p>
-      )}
       {feedback && (
         <p className="form-feedback" role="status">
           {feedback}
         </p>
       )}
-
-      <div className="actions">
-        <button className="button button--primary" type="submit" disabled={submitting}>
-          <Plus size={17} aria-hidden="true" />
-          {submitting ? 'Registrando inspección...' : 'Registrar inspección'}
-        </button>
-      </div>
     </form>
   );
 }

@@ -29,8 +29,14 @@ export default async function InternalRequestsPage({
     ? (await readState()).empresas.filter((company) => company.activa && canAccessEmpresa(actor, company.id))
       .map(({ id, nombre }) => ({ id, nombre }))
     : null;
-  return <>
-    {companies && <Panel title="Nuevo requerimiento"><CommercialRequestForm companies={companies} /></Panel>}
-    <RequestList items={result.items} estadoFilter={estadoFilter} />
-  </>;
+  return (
+    <>
+      <RequestList items={result.items} estadoFilter={estadoFilter} permisos={actor.permisos} />
+      {companies && (
+        <Panel title="Nuevo requerimiento">
+          <CommercialRequestForm companies={companies} />
+        </Panel>
+      )}
+    </>
+  );
 }

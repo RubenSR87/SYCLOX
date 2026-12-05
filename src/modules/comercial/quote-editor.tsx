@@ -17,7 +17,9 @@ import {
 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import type { LineaCostoEntrada, ResultadoCalculo, VersionCotizacionRecord } from '@/server/db/types';
+import type { LineaCostoEntrada, PermisoCodigo, ResultadoCalculo, VersionCotizacionRecord } from '@/server/db/types';
+import { buildCommercialFlowSteps } from '@/modules/flujo/workflow-config';
+import { FlowStepper } from '@/ui/flow-stepper';
 import { Callout, DataCells, PageHeading, Panel, Status, type Tone } from '@/ui/primitives';
 import { PdfDocumentsPanel } from './pdf-documents-panel';
 import type { CotizacionDetalle } from './quote-service';
@@ -52,12 +54,14 @@ export function QuoteEditor({
   componente,
   canEdit = true,
   canSendReview = true,
+  permisos = [],
 }: {
   cotizacion: CotizacionDetalle;
   version: VersionCotizacionRecord;
   componente: { numeroParte: string; nombre: string; foto: string } | null;
   canEdit?: boolean;
   canSendReview?: boolean;
+  permisos?: readonly PermisoCodigo[];
 }) {
   const router = useRouter();
   const isHistoricalView = version.id !== cotizacion.versionActualId;
@@ -229,6 +233,13 @@ export function QuoteEditor({
   const pieceTitle = componente?.nombre ?? 'Requerimiento sin componente vinculado';
   const piecePart = componente?.numeroParte ?? cotizacion.codigo;
   const piecePhoto = componente?.foto ?? 'pieza-cotizacion';
+  const commercialFlow = permisos.length
+    ? buildCommercialFlowSteps({
+        activeStepId: 'cotizaciones',
+        permisos,
+        cotizacionCodigo: cotizacion.codigo,
+      })
+    : { steps: [], previous: null, next: null };
 
   return (
     <>
@@ -242,6 +253,16 @@ export function QuoteEditor({
           Versión {version.numero} · {isHistoricalView ? 'Revisión histórica' : 'Vigente'}
         </span>
       </PageHeading>
+      {commercialFlow.steps.length > 0 && (
+        <FlowStepper
+          eyebrow={`Flujo comercial · ${cotizacion.codigo}`}
+          title="Etapas de cotización y emisión PDF"
+          steps={commercialFlow.steps}
+          previous={commercialFlow.previous}
+          next={commercialFlow.next}
+          compact
+        />
+      )}
       <div className="stack">
         {isHistoricalView && (
           <Callout title="Visualizando una revisión anterior" tone="warning" icon={History}>

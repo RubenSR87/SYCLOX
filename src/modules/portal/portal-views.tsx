@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { ArrowLeft, ClipboardList, FileText, Plus, Truck, Wrench } from 'lucide-react';
+import { buildPortalClientFlowSteps } from '@/modules/flujo/workflow-config';
 import type { CotizacionPublica } from '@/server/db/types';
+import { FlowStepper } from '@/ui/flow-stepper';
 import {
   ButtonLink,
   DataCells,
@@ -58,6 +60,7 @@ export function PortalHome({
   empresaNombre: string;
   totales: { solicitudes: number; cotizaciones: number; pedidos: number };
 }) {
+  const portalSteps = buildPortalClientFlowSteps({ activeStepId: 'inicio', totales });
   return (
     <>
       <PageHeading title="Portal cliente" description={empresaNombre}>
@@ -65,6 +68,12 @@ export function PortalHome({
           Nueva solicitud
         </ButtonLink>
       </PageHeading>
+      <FlowStepper
+        eyebrow="Tu flujo con HANEX"
+        title="De la solicitud a la entrega y respaldo PDF"
+        steps={portalSteps}
+        showPrevNext={false}
+      />
       <div className="stack">
         <div className="report-grid">
           <Link href="/portal/solicitudes" className="module-card">
@@ -107,6 +116,13 @@ export function PortalSolicitudesList({
           Nueva solicitud
         </ButtonLink>
       </PageHeading>
+      <FlowStepper
+        eyebrow="Portal cliente"
+        title="Etapa 1 · Solicitudes"
+        steps={buildPortalClientFlowSteps({ activeStepId: 'solicitudes' })}
+        compact
+        showPrevNext={false}
+      />
       <Panel title="Solicitudes registradas" icon={ClipboardList} tools={<Status>{items.length}</Status>}>
         {items.length ? (
           <ul className="records">
@@ -204,6 +220,13 @@ export function PortalCotizacionesList({
   return (
     <>
       <PageHeading title="Cotizaciones publicadas" description={empresaNombre} />
+      <FlowStepper
+        eyebrow="Portal cliente"
+        title="Etapa 2 · Ofertas y comprobante PDF"
+        steps={buildPortalClientFlowSteps({ activeStepId: 'cotizaciones' })}
+        compact
+        showPrevNext={false}
+      />
       <Panel title="Propuestas vigentes" icon={FileText} tools={<Status>{items.length}</Status>}>
         {items.length ? (
           <ul className="records">
@@ -288,6 +311,13 @@ export function PortalPedidosList({
   return (
     <>
       <PageHeading title="Mis pedidos" description={empresaNombre} />
+      <FlowStepper
+        eyebrow="Portal cliente"
+        title="Etapa 3 · Seguimiento de pedidos"
+        steps={buildPortalClientFlowSteps({ activeStepId: 'pedidos' })}
+        compact
+        showPrevNext={false}
+      />
       <Panel title="Pedidos aceptados" icon={Truck} tools={<Status>{items.length}</Status>}>
         {items.length ? (
           <ul className="records">
@@ -397,6 +427,13 @@ export function PortalRequestForm() {
           Mis solicitudes
         </ButtonLink>
       </PageHeading>
+      <FlowStepper
+        eyebrow="Portal cliente"
+        title="Etapa 1 · Asistente de solicitud"
+        steps={buildPortalClientFlowSteps({ activeStepId: 'solicitudes' })}
+        compact
+        showPrevNext={false}
+      />
       <Panel title="Información del requerimiento" icon={FileText}>
         <div className="panel-body">
           <PortalRequestFormClient />

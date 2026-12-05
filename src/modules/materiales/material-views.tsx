@@ -8,18 +8,41 @@ import {
   RowLink,
   Status,
 } from '@/ui/primitives';
+import { buildOperationalStageFlow, buildOrderFlowSteps } from '@/modules/flujo/workflow-config';
+import type { PermisoCodigo } from '@/server/db/types';
 import { hasPermission } from '@/server/auth/guards';
+import { FlowStepper } from '@/ui/flow-stepper';
 import { listarConsumos } from './materials-service';
 import type { Actor } from '@/server/auth/actor';
 import { MaterialsClient } from './materials-client';
 
-export function MaterialsList({ ordenes }: { ordenes: OrdenListadoItem[] }) {
+export function MaterialsList({
+  ordenes,
+  permisos = [],
+}: {
+  ordenes: OrdenListadoItem[];
+  permisos?: readonly PermisoCodigo[];
+}) {
+  const flow = permisos.length
+    ? buildOperationalStageFlow({ activeStageId: 'materiales', permisos })
+    : { steps: [], previous: null, next: null };
+
   return (
     <>
       <PageHeading
         title="Consumos de materiales"
         description="Consulta consumos por material y unidad, ajustes auditados y totales por orden."
       />
+      {flow.steps.length > 0 && (
+        <FlowStepper
+          eyebrow="Flujo operativo HANEX"
+          title="Materiales en la secuencia"
+          steps={flow.steps}
+          previous={flow.previous}
+          next={flow.next}
+          compact
+        />
+      )}
       <Panel
         title="Seleccionar orden"
         icon={Package}
@@ -70,6 +93,12 @@ export async function MaterialDetail({
     ordenCerrada: result.meta.ordenCerrada,
     total: result.meta.total,
   };
+  const orderFlow = buildOrderFlowSteps({
+    numeroOrden: order.numeroOrden,
+    estadoOrden: order.estado,
+    activeStepId: 'materiales',
+    permisos: actor.permisos,
+  });
 
   return (
     <>
@@ -85,6 +114,13 @@ export async function MaterialDetail({
           <ButtonLink href={'/produccion/' + order.numeroOrden}>Ver orden</ButtonLink>
         )}
       </PageHeading>
+      <FlowStepper
+        eyebrow={`Flujo de orden · ${order.numeroOrden}`}
+        title="Secuencia operativa"
+        steps={orderFlow.steps}
+        previous={orderFlow.previous}
+        next={orderFlow.next}
+      />
       <MaterialsClient
         ordenId={order.id}
         ordenCerrada={data.ordenCerrada}

@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { RequestDetail } from '@/modules/comercial/commercial-views';
 import { obtenerSolicitudComercial } from '@/modules/portal/requests-service';
-import { requireInternalPageAccess } from '@/server/auth/guards';
+import { hasPermission, requireInternalPageAccess } from '@/server/auth/guards';
 import { DomainError } from '@/server/http/problem';
 
 export const dynamic = 'force-dynamic';
@@ -24,5 +24,11 @@ export default async function InternalRequestPage({
     throw error;
   }
 
-  return <RequestDetail request={detail} />;
+  return (
+    <RequestDetail
+      request={detail}
+      permisos={actor.permisos}
+      canCreateQuote={hasPermission(actor, 'cotizaciones.editar')}
+    />
+  );
 }

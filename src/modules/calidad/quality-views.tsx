@@ -1,5 +1,8 @@
 import type { Actor } from '@/server/auth/actor';
+import type { PermisoCodigo } from '@/server/db/types';
+import { buildOperationalStageFlow, buildOrderFlowSteps } from '@/modules/flujo/workflow-config';
 import { hasPermission } from '@/server/auth/guards';
+import { FlowStepper } from '@/ui/flow-stepper';
 import { listarInspecciones } from './quality-service';
 import { trazabilidad } from './trazabilidad-service';
 import { ArrowLeft, Plus, ShieldCheck } from 'lucide-react';
@@ -17,10 +20,16 @@ import { NewInspectionFormClient, QualityDetailClient } from './quality-client';
 export function QualityList({
   ordenes,
   canCreate = true,
+  permisos = [],
 }: {
   ordenes: OrdenListadoItem[];
   canCreate?: boolean;
+  permisos?: readonly PermisoCodigo[];
 }) {
+  const flow = permisos.length
+    ? buildOperationalStageFlow({ activeStageId: 'calidad', permisos })
+    : { steps: [], previous: null, next: null };
+
   return (
     <>
       <PageHeading
@@ -33,6 +42,16 @@ export function QualityList({
           </ButtonLink>
         )}
       </PageHeading>
+      {flow.steps.length > 0 && (
+        <FlowStepper
+          eyebrow="Flujo operativo HANEX"
+          title="Calidad en la secuencia"
+          steps={flow.steps}
+          previous={flow.previous}
+          next={flow.next}
+          compact
+        />
+      )}
       <Panel
         title="Órdenes en seguimiento de calidad"
         icon={ShieldCheck}
@@ -82,6 +101,12 @@ export async function QualityDetail({ order, actor }: { order: OrdenListadoItem;
       : [],
   ]);
   const inspecciones = inspResult.items;
+  const orderFlow = buildOrderFlowSteps({
+    numeroOrden: order.numeroOrden,
+    estadoOrden: order.estado,
+    activeStepId: 'calidad',
+    permisos: actor.permisos,
+  });
 
   return (
     <>
@@ -105,6 +130,13 @@ export async function QualityDetail({ order, actor }: { order: OrdenListadoItem;
           </ButtonLink>
         )}
       </PageHeading>
+      <FlowStepper
+        eyebrow={`Flujo de orden · ${order.numeroOrden}`}
+        title="Secuencia operativa"
+        steps={orderFlow.steps}
+        previous={orderFlow.previous}
+        next={orderFlow.next}
+      />
       <QualityDetailClient
         key={`${order.id}-${inspecciones.length}-${eventos.length}`}
         ordenId={order.id}

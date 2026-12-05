@@ -7,5 +7,5 @@ export const dynamic = 'force-dynamic';
 export default async function MaterialsPage() {
   const actor = await requireInternalPageAccess('/materiales');
   const res = await listarOrdenes(actor, {}, { pagina: 1, limite: 50 }, 'materiales.consumos.leer');
-  return <MaterialsList ordenes={res.items} />;
+  return <MaterialsList ordenes={res.items} permisos={actor.permisos} />;
 }

@@ -1,6 +1,6 @@
 import { QuoteList } from '@/modules/comercial/commercial-views';
 import { listarCotizaciones } from '@/modules/comercial/quote-service';
-import { requireInternalPageAccess } from '@/server/auth/guards';
+import { hasPermission, requireInternalPageAccess } from '@/server/auth/guards';
 import { parsePagination } from '@/server/http/response';
 import { queryValue } from '@/ui/query';
 
@@ -22,5 +22,12 @@ export default async function QuotesPage({
     { estado: estadoFilter || undefined },
     pagination,
   );
-  return <QuoteList items={result.items} estadoFilter={estadoFilter} />;
+  return (
+    <QuoteList
+      items={result.items}
+      estadoFilter={estadoFilter}
+      permisos={actor.permisos}
+      canCreateQuote={hasPermission(actor, 'cotizaciones.editar')}
+    />
+  );
 }

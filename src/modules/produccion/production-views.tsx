@@ -1,5 +1,11 @@
 import type { PermisoCodigo } from '@/server/db/types';
+import {
+  buildOperationalStageFlow,
+  buildOrderFlowSteps,
+  buildPlantMiniSteps,
+} from '@/modules/flujo/workflow-config';
 import { canOpenInternalPage } from '@/modules/identidad/workspace-access';
+import { FlowStepper } from '@/ui/flow-stepper';
 import {
   ArrowLeft,
   CalendarDays,
@@ -36,6 +42,7 @@ export function ProductionView({
   items,
   meta,
   canCreate,
+  permisos = [],
 }: {
   estado: string;
   prioridad: string;
@@ -44,9 +51,13 @@ export function ProductionView({
   items: OrdenListadoItem[];
   meta: PaginationMeta;
   canCreate: boolean;
+  permisos?: readonly PermisoCodigo[];
 }) {
   const entries = items.map(fromOrdenListadoItem);
   const totalPages = Math.max(1, Math.ceil(meta.total / meta.limite));
+  const flow = permisos.length
+    ? buildOperationalStageFlow({ activeStageId: 'planeamiento', permisos })
+    : { steps: [], previous: null, next: null };
 
   function buildPageHref(nextPage: number) {
     const params = new URLSearchParams();
@@ -72,6 +83,16 @@ export function ProductionView({
           Nueva orden
         </ButtonLink>}
       </PageHeading>
+      {flow.steps.length > 0 && (
+        <FlowStepper
+          eyebrow="Flujo operativo HANEX"
+          title="Planeamiento PCP en la secuencia"
+          steps={flow.steps}
+          previous={flow.previous}
+          next={flow.next}
+          compact
+        />
+      )}
       <div className="stack">
         <Panel title="Filtros de órdenes" icon={ListChecks}>
           <div className="panel-body">
@@ -143,11 +164,19 @@ export function ScheduleView({
   programacion,
   canConfirmConflict,
   canSchedule,
+  permisos = [],
 }: {
   programacion: ProgramacionVista;
   canConfirmConflict: boolean;
   canSchedule: boolean;
+  permisos?: readonly PermisoCodigo[];
 }) {
+  const orderFlow = buildOrderFlowSteps({
+    numeroOrden: programacion.numeroOrden,
+    activeStepId: 'programacion',
+    permisos,
+  });
+
   return (
     <>
       <PageHeading
@@ -159,6 +188,13 @@ export function ScheduleView({
           Volver a la orden
         </ButtonLink>
       </PageHeading>
+      <FlowStepper
+        eyebrow={`Flujo de orden · ${programacion.numeroOrden}`}
+        title="Secuencia operativa"
+        steps={orderFlow.steps}
+        previous={orderFlow.previous}
+        next={orderFlow.next}
+      />
       <Panel
         title="Plan de operaciones"
         icon={CalendarDays}
@@ -190,6 +226,11 @@ export function PlantView({
   const percent = main && main.cantidadObjetivo > 0
     ? Math.round((main.completadas / main.cantidadObjetivo) * 100)
     : 0;
+  const plantSteps = buildPlantMiniSteps({
+    numeroOrden: main?.numeroOrden,
+    operacionId: main?.operacionId,
+    activeStepId: 'asignacion',
+  });
 
   return (
     <>
@@ -203,6 +244,14 @@ export function PlantView({
         </ButtonLink>
         )}
       </PageHeading>
+
+      <FlowStepper
+        eyebrow="Flujo de operario"
+        title="Ejecución en planta"
+        steps={plantSteps}
+        compact
+        showPrevNext={false}
+      />
 
       {!main ? (
         <Panel title="Asignaciones del operario" icon={Factory}>
@@ -311,6 +360,7 @@ export function ProgressView({
   canReadOrder,
   canCreateEvents = true,
   canCreateProgress = true,
+  permisos = [],
   initialOperacionId,
   actorId,
 }: {
@@ -331,9 +381,26 @@ export function ProgressView({
   canReadOrder: boolean;
   canCreateEvents?: boolean;
   canCreateProgress?: boolean;
+  permisos?: readonly PermisoCodigo[];
   initialOperacionId?: string;
   actorId?: string;
 }) {
+  const orderFlow = canReadOrder
+    ? buildOrderFlowSteps({
+        numeroOrden: orden.numeroOrden,
+        estadoOrden: orden.estado,
+        activeStepId: 'avances',
+        permisos,
+      })
+    : null;
+  const plantSteps = !canReadOrder
+    ? buildPlantMiniSteps({
+        numeroOrden: orden.numeroOrden,
+        operacionId: initialOperacionId ?? operaciones[0]?.id,
+        activeStepId: 'ejecucion',
+      })
+    : null;
+
   return (
     <>
       <PageHeading
@@ -347,6 +414,25 @@ export function ProgressView({
           {canReadOrder ? 'Volver a la orden' : 'Volver a Planta'}
         </ButtonLink>
       </PageHeading>
+      {orderFlow ? (
+        <FlowStepper
+          eyebrow={`Flujo de orden · ${orden.numeroOrden}`}
+          title="Secuencia operativa"
+          steps={orderFlow.steps}
+          previous={orderFlow.previous}
+          next={orderFlow.next}
+        />
+      ) : (
+        plantSteps && (
+          <FlowStepper
+            eyebrow={`Planta · ${orden.numeroOrden}`}
+            title="Ejecución asignada"
+            steps={plantSteps}
+            compact
+            showPrevNext={false}
+          />
+        )
+      )}
       <ProgressFormClient
         operaciones={operaciones}
         maquinas={maquinas}

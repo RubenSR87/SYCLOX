@@ -2,49 +2,61 @@
 
 import {
   ArrowRightLeft,
-  Boxes,
   ClipboardList,
-  Factory,
   FileText,
   Gauge,
   LayoutDashboard,
-  LayoutGrid,
-  ListChecks,
   LogOut,
   Menu,
-  Package,
   PanelsTopLeft,
-  ShieldCheck,
   Truck,
   Wrench,
 } from 'lucide-react';
+import type { Route } from 'next';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { canOpenInternalPage } from '@/modules/identidad/workspace-access';
+import {
+  HANEX_OPERATIONAL_FLOW,
+  HANEX_SUPPORT_FLOW,
+  type FlowIconKey,
+} from '@/modules/flujo/workflow-config';
+import { canOpenInternalPage, type InternalPage } from '@/modules/identidad/workspace-access';
 import type { SesionPublica } from '@/server/auth/actor';
 import { Brand } from './brand';
+import { FlowIcon } from './flow-icon';
 
-const modulesLink = { href: '/modulos', label: 'Módulos', icon: LayoutGrid } as const;
-const homeLink = { href: '/inicio', label: 'Inicio', icon: LayoutDashboard } as const;
-const qualityLink = { href: '/calidad', label: 'Calidad', icon: ShieldCheck } as const;
-const materialsLink = { href: '/materiales', label: 'Materiales', icon: Package } as const;
-const plantLink = { href: '/produccion/planta', label: 'Planta', icon: Factory } as const;
-
-const internalLinks = [
-  modulesLink,
-  homeLink,
-  { href: '/catalogo', label: 'Catálogo', short: 'Piezas', icon: Boxes },
-  { href: '/comercial', label: 'Comercial', short: 'Cotizar', icon: FileText },
-  { href: '/produccion', label: 'Planeamiento', icon: Factory },
-  plantLink,
-  { href: '/produccion/recepciones', label: 'Recepción', icon: Truck },
-  qualityLink,
-  materialsLink,
-  { href: '/posventa', label: 'Posventa', icon: Wrench },
-  { href: '/administracion', label: 'Administración', icon: ListChecks },
-] as const;
+const modulesLink = {
+  href: '/modulos' as InternalPage,
+  label: 'Módulos',
+  short: 'Módulos',
+  iconKey: 'layout-grid' as FlowIconKey,
+};
+const homeLink = {
+  href: '/inicio' as InternalPage,
+  label: 'Inicio',
+  short: 'Inicio',
+  iconKey: 'gauge' as FlowIconKey,
+};
+const plantLink = {
+  href: '/produccion/planta' as InternalPage,
+  label: 'Planta',
+  short: 'Planta',
+  iconKey: 'factory' as FlowIconKey,
+};
+const qualityLink = {
+  href: '/calidad' as InternalPage,
+  label: 'Calidad',
+  short: 'Calidad',
+  iconKey: 'shield' as FlowIconKey,
+};
+const materialsLink = {
+  href: '/materiales' as InternalPage,
+  label: 'Materiales',
+  short: 'Materiales',
+  iconKey: 'package' as FlowIconKey,
+};
 
 const portalLinks = [
   { href: '/portal', label: 'Inicio', icon: LayoutDashboard },
@@ -54,7 +66,15 @@ const portalLinks = [
   { href: '/portal/reportes', label: 'Reportes', icon: Wrench },
 ] as const;
 
-type NavItem = (typeof internalLinks)[number] | (typeof portalLinks)[number] | typeof plantLink;
+type PortalNavItem = (typeof portalLinks)[number];
+
+interface InternalNavItem {
+  href: InternalPage;
+  label: string;
+  short: string;
+  iconKey: FlowIconKey;
+  stepBadge?: string;
+}
 
 function isCurrent(pathname: string, href: string) {
   return pathname === href || (href !== '/portal' && pathname.startsWith(href + '/'));
@@ -83,21 +103,44 @@ export function WorkspaceShell({
 
   const portal = mode === 'portal';
   const permisos = session?.permisos ?? [];
-  const links = portal
-    ? portalLinks
-    : session
-      ? internalLinks.filter(({ href }) => canOpenInternalPage(href, permisos))
-      : internalLinks;
+
+  const filterInternal = <T extends { href: InternalPage }>(items: readonly T[]) =>
+    session ? items.filter(({ href }) => canOpenInternalPage(href, permisos)) : [...items];
+
+  const operationalItems: InternalNavItem[] = filterInternal(
+    HANEX_OPERATIONAL_FLOW.map((item, idx) => ({
+      href: item.ruta,
+      label: item.corto,
+      short: item.corto,
+      iconKey: item.icono,
+      stepBadge: String(idx + 1).padStart(2, '0'),
+    })),
+  );
+
+  const supportItems: InternalNavItem[] = filterInternal(
+    HANEX_SUPPORT_FLOW.map((item) => ({
+      href: item.ruta,
+      label: item.corto,
+      short: item.corto,
+      iconKey: item.icono,
+    })),
+  );
+
+  const allInternalItems: InternalNavItem[] = [modulesLink, ...operationalItems, ...supportItems];
+
   const home = portal ? '/portal' : '/modulos';
   const label = portal ? 'Portal cliente' : 'Centro de operaciones';
-  const current = links.find((link) => isCurrent(pathname, link.href));
-  const fastLinks = portal
-    ? portalLinks
-    : session
-      ? [modulesLink, homeLink, plantLink, qualityLink, materialsLink].filter(({ href }) =>
-          canOpenInternalPage(href, permisos),
-        )
-      : [modulesLink, homeLink, plantLink, qualityLink, materialsLink];
+  const current = portal
+    ? portalLinks.find((link) => isCurrent(pathname, link.href))
+    : allInternalItems.find((link) => isCurrent(pathname, link.href));
+
+  const fastInternal = filterInternal([
+    modulesLink,
+    homeLink,
+    plantLink,
+    qualityLink,
+    materialsLink,
+  ]);
   const menuOpen = openAt === pathname;
 
   const actorName = session?.usuario.nombre ?? (portal ? 'Cliente autorizado' : 'Personal interno');
@@ -119,7 +162,36 @@ export function WorkspaceShell({
     }
   }
 
-  function navLink(item: NavItem, compact = false) {
+  function renderInternalLink(item: InternalNavItem, compact = false) {
+    const active = isCurrent(pathname, item.href);
+    return (
+      <Link
+        href={item.href as Route}
+        key={item.href}
+        className="nav-link"
+        data-active={active}
+        aria-current={pathname === item.href ? 'page' : undefined}
+        onClick={() => setOpenAt(null)}
+      >
+        <FlowIcon name={item.iconKey} size={20} />
+        <span>{compact ? item.short : item.label}</span>
+        {!compact && item.stepBadge && (
+          <span
+            className="mono"
+            style={{
+              marginLeft: 'auto',
+              fontSize: '0.67rem',
+              opacity: active ? 0.85 : 0.65,
+            }}
+          >
+            {item.stepBadge}
+          </span>
+        )}
+      </Link>
+    );
+  }
+
+  function renderPortalLink(item: PortalNavItem, compact = false) {
     const Icon = item.icon;
     const active = isCurrent(pathname, item.href);
     return (
@@ -145,7 +217,25 @@ export function WorkspaceShell({
       <aside className="sidebar">
         <Brand href={home} />
         <nav aria-label={portal ? 'Portal cliente' : 'Navegación interna'}>
-          {links.map((item) => navLink(item))}
+          {portal ? (
+            portalLinks.map((item) => renderPortalLink(item))
+          ) : (
+            <>
+              {renderInternalLink(modulesLink)}
+              {operationalItems.length > 0 && (
+                <>
+                  <div className="sidebar-group-label">Flujo operativo</div>
+                  {operationalItems.map((item) => renderInternalLink(item))}
+                </>
+              )}
+              {supportItems.length > 0 && (
+                <>
+                  <div className="sidebar-group-label">Gestión y soporte</div>
+                  {supportItems.map((item) => renderInternalLink(item))}
+                </>
+              )}
+            </>
+          )}
         </nav>
         <div className="sidebar-foot">
           {!session && (
@@ -206,7 +296,9 @@ export function WorkspaceShell({
               if (event.key === 'Escape') setOpenAt(null);
             }}
           >
-            {links.map((item) => navLink(item))}
+            {portal
+              ? portalLinks.map((item) => renderPortalLink(item))
+              : allInternalItems.map((item) => renderInternalLink(item))}
             <button
               type="button"
               className="nav-link"
@@ -220,7 +312,9 @@ export function WorkspaceShell({
           </nav>
         )}
         <main className="main-content" id="contenido" tabIndex={-1}>
-          {children}
+          <div key={pathname} className="flow-enter">
+            {children}
+          </div>
         </main>
         <footer className="shell-footer">
           <Gauge size={15} aria-hidden="true" />
@@ -228,7 +322,9 @@ export function WorkspaceShell({
         </footer>
       </div>
       <nav className="bottom-nav" aria-label="Navegación rápida">
-        {fastLinks.map((item) => navLink(item, true))}
+        {portal
+          ? portalLinks.map((item) => renderPortalLink(item, true))
+          : fastInternal.map((item) => renderInternalLink(item, true))}
       </nav>
     </div>
   );

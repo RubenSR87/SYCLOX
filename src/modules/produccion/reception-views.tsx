@@ -2,7 +2,9 @@ import { ArrowLeft } from 'lucide-react';
 import { ButtonLink, PageHeading } from '@/ui/primitives';
 import type { OrdenListadoItem } from './orders-service';
 import { listarRecepciones } from '@/modules/calidad/quality-service';
+import { buildOrderFlowSteps } from '@/modules/flujo/workflow-config';
 import { hasPermission } from '@/server/auth/guards';
+import { FlowStepper } from '@/ui/flow-stepper';
 import type { Actor } from '@/server/auth/actor';
 import { PdfDocumentsPanel } from '@/modules/comercial/pdf-documents-panel';
 import { ReceptionFormClient } from './reception-form-client';
@@ -16,6 +18,12 @@ export async function ReceptionView({ order, actor }: { order: OrdenListadoItem;
     recepciones: result.items,
     totalRecepciones: result.meta.total,
   };
+  const orderFlow = buildOrderFlowSteps({
+    numeroOrden: order.numeroOrden,
+    estadoOrden: order.estado,
+    activeStepId: 'recepcion',
+    permisos: actor.permisos,
+  });
 
   return (
     <>
@@ -31,6 +39,13 @@ export async function ReceptionView({ order, actor }: { order: OrdenListadoItem;
           <ButtonLink href={'/calidad/' + order.numeroOrden}>Ver calidad</ButtonLink>
         )}
       </PageHeading>
+      <FlowStepper
+        eyebrow={`Flujo de orden · ${order.numeroOrden}`}
+        title="Secuencia operativa"
+        steps={orderFlow.steps}
+        previous={orderFlow.previous}
+        next={orderFlow.next}
+      />
       <ReceptionFormClient
         ordenId={order.id}
         numeroOrden={order.numeroOrden}

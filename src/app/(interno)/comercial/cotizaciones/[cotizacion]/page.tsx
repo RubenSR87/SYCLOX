@@ -63,6 +63,7 @@ export default async function QuotePage({
       }
       canEdit={hasPermission(actor, 'cotizaciones.editar')}
       canSendReview={hasPermission(actor, 'cotizaciones.enviar_revision')}
+      permisos={actor.permisos}
     />
   );
 }

@@ -29,6 +29,7 @@ export default async function SchedulePage({
       programacion={programacion}
       canConfirmConflict={hasPermission(actor, 'produccion.programar.conflicto')}
       canSchedule={hasPermission(actor, 'produccion.programar')}
+      permisos={actor.permisos}
     />
   );
 }

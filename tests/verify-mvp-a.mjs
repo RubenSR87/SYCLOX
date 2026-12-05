@@ -409,6 +409,24 @@ async function runPortContractChecks() {
   assert.equal(dFull.data.piezasResumen.liberadas, 40);
   assert.equal(dFull.data.piezasResumen.recibidas, 20);
 
+  // Permisos RBAC: propietario (Javier) global y materiales_logistica (Elsi) con ajuste de consumos
+  const permMod = loadTsModule('src/server/auth/permissions.ts');
+  const ownerPerms = permMod.getPermissionsMapForProfile('propietario');
+  for (const requiredPerm of [
+    'cotizaciones.editar',
+    'cotizaciones.decidir',
+    'cotizaciones.publicar',
+    'comercial.solicitudes.crear',
+    'ordenes.crear',
+    'materiales.consumos.ajustar',
+    'identidad.usuarios.leer',
+    'identidad.roles.administrar',
+  ]) {
+    assert.ok(ownerPerms.includes(requiredPerm), `propietario should include ${requiredPerm}`);
+  }
+  const matPerms = permMod.getPermissionsMapForProfile('materiales_logistica');
+  assert.ok(matPerms.includes('materiales.consumos.ajustar'));
+
   console.log('✓ Contratos y adaptadores sintéticos A1-01 a A4-01 verificados');
 }
 
@@ -579,6 +597,34 @@ async function runBrowserRouteChecks() {
     });
     assert.equal(matRes.response.status, 201);
 
+    const materiales = new CookieClient();
+    const matLogin = await materiales.json('/api/auth/sign-in/email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'demo.materiales_logistica@hanex.example',
+        password: demoPassword,
+      }),
+    });
+    assert.equal(matLogin.response.status, 200);
+    const matOpenHtml = await (await materiales.fetch('/materiales/OP-1054')).text();
+    assert.ok(!matOpenHtml.includes('Ver orden'));
+    assert.ok(matOpenHtml.includes('Ajustar'));
+    const matAdjustRes = await materiales.json(`/api/v1/consumos/${matRes.body.data.id}/ajustes`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Idempotency-Key': randomUUID(),
+      },
+      body: JSON.stringify({
+        cantidad: '0.100',
+        motivo: 'Ajuste de verificación materiales_logistica',
+        versionEsperada: matRes.body.data.version,
+      }),
+    });
+    assert.ok(matAdjustRes.response.ok, `Expected ok adjusting consumo, got ${matAdjustRes.response.status}`);
+    assert.equal(matAdjustRes.body.data.consumo.cantidadEfectiva, '0.100');
+
     const newInspHtml = await (await admin.fetch('/calidad/inspecciones/nueva?orden=OP-1054')).text();
     assert.ok(newInspHtml.includes('OP-1054'));
 
@@ -663,21 +709,23 @@ async function runBrowserRouteChecks() {
     assert.ok(!dirOrderHtml.includes('/editar'));
     assert.ok(!dirOrderHtml.includes('/calidad/OP-1054'));
 
-    const materiales = new CookieClient();
-    const matLogin = await materiales.json('/api/auth/sign-in/email', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email: 'demo.materiales_logistica@hanex.example',
-        password: demoPassword,
-      }),
-    });
-    assert.equal(matLogin.response.status, 200);
     const matHtml = await (await materiales.fetch('/materiales/OP-1054')).text();
     assert.ok(!matHtml.includes('Ver orden'));
     const recPageHtml = await (await materiales.fetch('/produccion/OP-1054/recepcion')).text();
     assert.ok(recPageHtml.includes('Guía de Remisión (PDF)'));
     assert.ok(!recPageHtml.includes('Ver calidad'));
+
+    // Flujo Comercial: rol comercial (sin catalogo.leer) puede abrir /comercial/cotizaciones/nueva sin 403
+    const comercialUser = new CookieClient();
+    const comLogin = await comercialUser.json('/api/auth/sign-in/email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'demo.comercial@hanex.example', password: demoPassword }),
+    });
+    assert.equal(comLogin.response.status, 200);
+    assert.equal((await comercialUser.fetch('/comercial')).status, 200);
+    assert.equal((await comercialUser.fetch('/comercial/solicitudes')).status, 200);
+    assert.equal((await comercialUser.fetch('/comercial/cotizaciones/nueva')).status, 200);
 
     // PDFs HANEX: Boleta/Cotización y Guía de Remisión + aislamiento por empresa/ámbito
     for (const docPath of [

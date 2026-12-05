@@ -46,11 +46,14 @@ La última vista previa debe indicar cero altas y cero actualizaciones. Si ya es
 | Catálogo y ficha técnica | `/catalogo` → `/catalogo/NP-2048` |
 | Cotizador de Stitch | `/comercial/cotizaciones/COT-2026-0440` |
 | Calidad, materiales y posventa | `/calidad` · `/materiales` · `/posventa` |
+| Administración y Finanzas · Solo consulta DEMO | `/finanzas` |
 | Portal cliente de muestra | `/portal` |
 
 El recorrido sintético muestra una orden de 50 piezas, dos operaciones y una pausa excluida del tiempo efectivo. El caso produce 50 piezas, libera 40, recibe 20 y bloquea un lote de 10. El selector también permite consultar órdenes persistidas según los permisos de la sesión.
 
 ## Implementación por entregas
+
+Finanzas muestra movimientos ficticios y calcula los indicadores desde la tabla filtrada. Jhuliana y Javier pueden consultarlo. El formulario «Nuevo componente» sigue siendo una vista DEMO sin guardado, independiente del catálogo persistido de consulta.
 
 - [Plan maestro y decisiones pendientes](arquitectura/plan-implementacion.md)
 - [Fichas de A](arquitectura/plan-desarrollador-a.md) y [fichas de B](arquitectura/plan-desarrollador-b.md)
@@ -62,3 +65,9 @@ El recorrido sintético muestra una orden de 50 piezas, dos operaciones y una pa
 `src/app` contiene rutas y layouts. `src/modules` agrupa las vistas y el código de negocio por dominio. `src/ui` contiene navegación y componentes comunes. `public/media` conserva ilustraciones de Stitch.
 
 Verifica con `npm run lint`, `npm run typecheck`, `npm run build` y `git diff --check`. El script de tipos genera los contratos de rutas antes de ejecutar TypeScript.
+
+## Flujos DEMO de asistencia, importación y preparación
+
+- En Finanzas → Asistencia DEMO, selecciona diciembre de 2026 para revisar marcaciones sintéticas y estimar importes con tarifas de ejemplo. Las validaciones y la aprobación simulada duran hasta recargar la pantalla.
+- En Materiales → Importar consumos, descarga la plantilla Excel o CSV. Revisa las columnas y confirma el lote solo cuando todas las filas sean válidas.
+- En Preparación Técnica, elige una orden con un PDF confirmado en Catálogo. Preparación registra y envía la revisión. Planeamiento aprueba y fija la revisión a una operación antes de que se ejecute.

@@ -31,3 +31,9 @@ El caso observado confirma trabajos impresos, varias operaciones, verificación 
 Pendientes del flujo HANEX: aceptación comercial de una referencia desde una solicitud o cotización, decisión y publicación comercial autorizadas, compra y proveedores, catálogo comercial y marketing, contabilidad, pagos, cobros, créditos y despacho empresarial. Confirmar responsables y alcance antes de diseñar esos casos. EMITE y Mastercam permanecen sin integración.
 
 HU16 distingue acceso general, acceso sectorial y consulta por asignación para HU04–HU08, HU17 y HU19 en JSON. La política DEMO y sus pendientes están en la [matriz de roles](roles-y-permisos.md) y el [handoff](handoff-desarrollador-a.md).
+
+## Continuidad del MVP de integraciones
+
+- Extender importadores una vez verificados formatos anonimizados, claves externas y reglas de negocio por área.
+- Validar la autorización definitiva de HU18, los formatos de hojas de proceso y la incorporación controlada de exportaciones de Mastercam.
+- Confirmar exportación autorizada del huellero y reglas de turnos, revisiones, tarifas, retención y nómina.

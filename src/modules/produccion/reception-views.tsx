@@ -53,7 +53,7 @@ export async function ReceptionView({ order, actor }: { order: OrdenListadoItem;
         componenteId={order.componenteId}
         numeroParte={order.numeroParte}
         initialSummary={summary}
-        canCreate={hasPermission(actor, 'produccion.recepciones.crear')}
+        canReceive={hasPermission(actor, 'produccion.recepciones.crear')}
       />
       <PdfDocumentsPanel
         mode="orden"

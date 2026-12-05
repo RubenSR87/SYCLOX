@@ -19,6 +19,7 @@ const config: NextConfig = {
       { source: '/materiales/:path*', headers: privateNoStoreHeaders },
       { source: '/posventa/:path*', headers: privateNoStoreHeaders },
       { source: '/administracion/:path*', headers: privateNoStoreHeaders },
+      { source: '/finanzas/:path*', headers: privateNoStoreHeaders },
       { source: '/portal/:path*', headers: privateNoStoreHeaders },
       { source: '/api/:path*', headers: privateNoStoreHeaders },
     ];

@@ -69,8 +69,7 @@ export async function listarConsumos(actor: Actor, key: string, pagination: Pagi
   return { items, meta: { ...meta, totales, ordenCerrada: isClosed(db, order) } };
 }
 
-export async function registrarConsumo(actor: Actor, orderKey: string, input: Record<string, unknown>, key: string) {
-  requirePermission(actor, 'materiales.consumos.crear');
+export function parseConsumoInput(input: Record<string, unknown>): Pick<ConsumoVista, 'materialId' | 'unidad' | 'fecha' | 'cantidad'> {
   const { materialId, unidad, fecha } = input;
   if (typeof materialId !== 'string' || (unidad !== 'kg' && unidad !== 'm' && unidad !== 'unidad')) {
     invalid('Material o unidad inválidos.');
@@ -79,20 +78,37 @@ export async function registrarConsumo(actor: Actor, orderKey: string, input: Re
   const instant = new Date(`${fecha}T00:00:00Z`);
   if (!Number.isFinite(instant.getTime()) || instant.toISOString().slice(0, 10) !== fecha) invalid('Fecha inválida.');
   const cantidad = quantity(input.cantidad, false);
+  return { materialId, unidad, fecha, cantidad };
+}
+
+export function prepareConsumo(db: SycloxDatabase, actor: Actor, orderKey: string, input: ReturnType<typeof parseConsumoInput>) {
+  const order = requireScopedOrder(db, actor, orderKey);
+  checkOpen(db, order);
+  const material = db.materiales.find((row) => row.id === input.materialId);
+  if (!material) invalid('Material no disponible.');
+  return { order, input, materialNombre: material.nombre };
+}
+
+export function insertConsumo(db: SycloxDatabase, actor: Actor, prepared: ReturnType<typeof prepareConsumo>) {
+  const { order, input, materialNombre } = prepared;
+  const consumo: ConsumoVista = {
+    id: `consumo-${randomUUID()}`, ordenId: order.id, ...input, materialNombre,
+    cantidadEfectiva: input.cantidad, responsableId: actor.usuarioId, version: 1,
+  };
+  (db.consumos ??= []).push(consumo);
+  return consumo;
+}
+
+export async function registrarConsumo(actor: Actor, orderKey: string, input: Record<string, unknown>, key: string) {
+  requirePermission(actor, 'materiales.consumos.crear');
+  const parsed = parseConsumoInput(input);
   const order = requireScopedOrder(await readState(), actor, orderKey);
   return runIdempotentTransaction({
     actorId: actor.usuarioId, ambito: actor.ambito, method: 'POST', resourceKey: `ordenes/${order.id}/consumos`,
-    idempotencyKey: key, payloadHash: hashPayload({ materialId, unidad, fecha, cantidad }),
+    idempotencyKey: key, payloadHash: hashPayload(parsed),
     authorize: (db) => { requireScopedOrder(db, actor, order.id); },
     execute(db) {
-      checkOpen(db, requireScopedOrder(db, actor, order.id));
-      const material = db.materiales.find((row) => row.id === materialId);
-      if (!material) invalid('Material no disponible.');
-      const consumo: ConsumoVista = {
-        id: `consumo-${randomUUID()}`, ordenId: order.id, materialId, materialNombre: material.nombre,
-        unidad, fecha, cantidad, cantidadEfectiva: cantidad, responsableId: actor.usuarioId, version: 1,
-      };
-      (db.consumos ??= []).push(consumo);
+      const consumo = insertConsumo(db, actor, prepareConsumo(db, actor, order.id, parsed));
       return { status: 201, data: consumo };
     },
   });

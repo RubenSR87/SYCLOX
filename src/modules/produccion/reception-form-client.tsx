@@ -12,14 +12,14 @@ import {
 export function ReceptionFormClient({
   ordenId,
   initialSummary,
-  canCreate = true,
+  canReceive,
 }: {
   ordenId: string;
   numeroOrden: string;
   componenteId: string;
   numeroParte: string;
   initialSummary: ResumenRecepcionesOrden;
-  canCreate?: boolean;
+  canReceive: boolean;
 }) {
   const receptionPort = useMemo(() => createHttpReceptionPort(), []);
 
@@ -31,6 +31,7 @@ export function ReceptionFormClient({
   const [cantidad, setCantidad] = useState(
     String(availableLotes[0]?.disponibles ?? 1),
   );
+  const availableLot = availableLotes.find((lot) => lot.liberacionId === liberacionId);
   const [referencia, setReferencia] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -39,6 +40,7 @@ export function ReceptionFormClient({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!canReceive || submitting || !availableLot) return;
     setSubmitting(true);
     setErrorMessage(null);
     setFeedback(null);
@@ -94,7 +96,7 @@ export function ReceptionFormClient({
             </h2>
           </div>
           <div className="panel-body">
-            {!canCreate ? (
+            {!canReceive ? (
               <p className="muted small">
                 Tu perfil tiene acceso de consulta sobre recepciones internas. No incluye registro de recepciones nuevas.
               </p>
@@ -161,6 +163,7 @@ export function ReceptionFormClient({
                     id="rec-cant"
                     type="number"
                     min={1}
+                    max={availableLot?.disponibles}
                     required
                     value={cantidad}
                     onChange={(e) => setCantidad(e.target.value)}
@@ -190,7 +193,7 @@ export function ReceptionFormClient({
               )}
 
               <div className="actions">
-                <button className="button button--primary" type="submit" disabled={submitting}>
+                <button className="button button--primary" type="submit" disabled={submitting || !availableLot}>
                   <CheckCircle2 size={17} aria-hidden="true" />
                   {submitting ? 'Registrando recepción...' : 'Confirmar recepción'}
                 </button>
@@ -272,11 +275,13 @@ export function ReceptionFormClient({
                         void (async () => {
                           setSubmitting(true);
                           const next = await receptionPort.listarRecepciones(ordenId, {
-                            pagina: 1,
-                            limite: summary.recepciones.length + 20,
+                            pagina: Math.floor(summary.recepciones.length / 20) + 1,
+                            limite: 20,
                           });
                           setSubmitting(false);
-                          if (next.ok) setSummary(next.data);
+                          if (next.ok) setSummary({
+                            ...next.data, recepciones: [...summary.recepciones, ...next.data.recepciones],
+                          });
                         })();
                       }}
                     >

@@ -33,19 +33,21 @@ Antes existían un administrador técnico amplio, una cuenta de consulta, un rev
 | `direccion` | `produccion.resumen.leer`, `trazabilidad.leer`, `ordenes.leer` | Gerencia, órdenes de consulta y recorrido sintético |
 | `propietario` | `catalogo.leer`, `catalogo.planos.leer`, `ordenes.leer`, `produccion.programacion.leer`, `produccion.asignaciones.leer`, `produccion.avances.leer`, `produccion.supervision.leer`, `produccion.resumen.leer`, `produccion.recepciones.leer`, `calidad.inspecciones.leer`, `calidad.certificados.leer`, `trazabilidad.leer`, `materiales.consumos.leer`, `comercial.solicitudes.leer`, `cotizaciones.leer`, `cotizaciones.revisar`, `posventa.reportes.leer`, `posventa.evaluaciones.leer`, `identidad.usuarios.leer`, `identidad.roles.administrar` | Todos los módulos internos existentes, con dashboard ejecutivo y gestión restringida de roles adicionales |
 | `planeamiento_pcp` | `ordenes.leer`, `ordenes.crear`, `ordenes.editar`, `produccion.programacion.leer`, `produccion.programar` | Planeamiento y recorrido sintético |
-| `preparacion_tecnica` | `catalogo.leer`, `catalogo.planos.leer` | Preparación técnica |
+| `preparacion_tecnica` | `catalogo.leer`, `catalogo.planos.leer`, `catalogo.crear` | Preparación técnica. «Nuevo componente» abre el formulario DEMO sin guardado. |
 | `operario_planta` | `catalogo.planos.asignados.leer`, `ordenes.asignadas.leer`, `produccion.asignaciones.leer`, `produccion.avances.leer`, `produccion.avances.crear`, `produccion.eventos.crear` | Planta |
 | `calidad` | `calidad.inspecciones.leer`, `calidad.inspecciones.crear`, `calidad.certificados.leer`, `calidad.certificados.editar`, `calidad.liberar`, `trazabilidad.leer` | Calidad |
 | `materiales_logistica` | `materiales.consumos.leer`, `materiales.consumos.crear`, `produccion.recepciones.leer`, `produccion.recepciones.crear` | Materiales y Recepción interna |
 | `comercial` | `comercial.solicitudes.leer`, `comercial.solicitudes.crear`, `cotizaciones.leer`, `cotizaciones.editar`, `cotizaciones.enviar_revision` | Comercial |
 | `materiales_consulta` | `materiales.consumos.leer` | Materiales en consulta |
 | `comercial_consulta` | `comercial.solicitudes.leer`, `cotizaciones.leer` | Comercial en consulta |
-| `administracion` | Concesiones operativas vacías hasta ratificación. La capacidad independiente existente es `identidad.roles.administrar`. | Centro de módulos sin accesos sectoriales |
+| `administracion` | `finanzas.demo.leer` | Administración y Finanzas en consulta DEMO |
 | `cliente_portal` | `portal.solicitudes.leer`, `portal.solicitudes.crear`, `portal.cotizaciones.leer`, `portal.pedidos.leer`, `portal.reportes.leer`, `portal.reportes.crear` | Portal de la empresa activa |
 
 Los perfiles técnicos preexistentes conservan sus capacidades exactas en [permissions.ts](../src/server/auth/permissions.ts). Las mismas reglas de visibilidad se usan en centro, navegación y acceso a página. Los roles funcionales carecen inicialmente de excepciones de solape, ajuste de avances y consumos, regularización de calidad, aprobación/publicación comercial y administración.
 
 ## Personas observadas y funciones por confirmar
+
+Propietario también recibe `finanzas.demo.leer`. La consulta financiera es independiente de `identidad.usuarios.leer` e `identidad.roles.administrar`. Jhuliana carece de ambas capacidades técnicas.
 
 ### Cuentas nominativas de demostración
 
@@ -69,3 +71,13 @@ El alcance nominativo es la empresa A, excepto Propietario DEMO, que usa alcance
 - Los trabajadores de mecanizado usarían asignaciones propias. La función de acabado y verificación observada requiere confirmar responsabilidades y facultad de liberar.
 
 Los perfiles se conceden mediante configuración autorizada. Las designaciones Scrum se deciden por separado.
+
+## Permisos de asistencia e integración
+
+| Permiso | Alcance |
+| --- | --- |
+| `asistencia.demo.revisar` | Administración financiera revisa marcaciones y simula aprobación. Dirección consulta el flujo DEMO. |
+| `materiales.importar` | Materiales/Logística importa consumos de órdenes a su alcance. |
+| `produccion.instrucciones.leer` | Preparación, Planeamiento y Dirección consultan órdenes y revisiones dentro de su ámbito. |
+| `produccion.instrucciones.editar` | Preparación registra y envía revisiones. |
+| `produccion.instrucciones.vincular` | Planeamiento aprueba y fija la revisión. El operario asignado descarga el PDF fijado con su permiso de planos por asignación. |

@@ -1,4 +1,4 @@
-import { requireInternalPageAccess } from '@/server/auth/guards';
+import { hasPermission, requireInternalPageAccess } from '@/server/auth/guards';
 import type { Metadata } from 'next';
 import { CatalogView } from '@/modules/catalogo/catalog-views';
 import { listarComponentes } from '@/modules/catalogo/catalog-service';
@@ -41,6 +41,7 @@ export default async function CatalogPage({
       meta={result.meta}
       materiales={result.opciones.materiales}
       procesos={result.opciones.procesos}
+      canCreate={hasPermission(actor, 'catalogo.crear')}
     />
   );
 }

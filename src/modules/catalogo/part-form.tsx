@@ -6,7 +6,8 @@ import type { DemoPart } from './demo';
 export function PartForm({ part }: { part?: DemoPart }) {
   return (
     <>
-      <PageHeading title={part ? 'Editar componente' : 'Registrar componente'} description="Identifica la pieza y asocia su revisión técnica vigente.">
+      <PageHeading title={part ? 'Editar componente' : 'Registrar componente'} eyebrow="DEMO · Sin guardado"
+        description="Prepara una ficha de ejemplo. Los datos y adjuntos de esta vista no se guardan.">
         <ButtonLink href={part ? '/catalogo/' + part.id : '/catalogo'} icon={ArrowLeft}>Volver</ButtonLink>
       </PageHeading>
       <Panel title="Datos del componente" icon={Boxes}>

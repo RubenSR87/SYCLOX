@@ -38,6 +38,7 @@ export function CatalogView({
   meta,
   materiales,
   procesos,
+  canCreate,
 }: {
   query: string;
   materialId: string;
@@ -46,6 +47,7 @@ export function CatalogView({
   meta: PaginationMeta;
   materiales: { id: string; nombre: string; codigo: string }[];
   procesos: { id: string; nombre: string }[];
+  canCreate: boolean;
 }) {
   const totalPages = Math.max(1, Math.ceil(meta.total / meta.limite));
 
@@ -65,9 +67,9 @@ export function CatalogView({
         title="Catálogo técnico"
         description="Busca componentes por parte, descripción, material o proceso."
       >
-        <ButtonLink href="/catalogo/nuevo" icon={Plus} variant="primary">
+        {canCreate && <ButtonLink href="/catalogo/nuevo" icon={Plus} variant="primary">
           Nuevo componente
-        </ButtonLink>
+        </ButtonLink>}
       </PageHeading>
       <div className="stack">
         <Panel title="Filtros" icon={Search}>
@@ -269,7 +271,9 @@ export function PartView({
   part,
   history,
   tab,
+  canEdit,
 }: {
+  canEdit: boolean;
   part: ComponenteDetalle;
   history: AntecedenteComponente[];
   tab?: string;
@@ -308,9 +312,9 @@ export function PartView({
         <Status tone="good">Vigente · v{part.version}</Status>
       </div>
       <PageHeading title={part.nombre} eyebrow={part.numeroParte} description={part.descripcion}>
-        <ButtonLink href={url + '/editar'} icon={Ruler}>
+        {canEdit && (<ButtonLink href={url + '/editar'} icon={Ruler}>
           Editar ficha
-        </ButtonLink>
+        </ButtonLink>)}
         <ButtonLink
           href={'/comercial/cotizaciones/nueva?parte=' + part.numeroParte}
           icon={ClipboardList}

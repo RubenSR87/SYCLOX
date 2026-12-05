@@ -386,7 +386,8 @@ export async function guardarProgramacion(
     // Regla tras el primer avance: preservar operaciones con historial y operación final
     const existingOps = db.operaciones.filter((op) => op.ordenId === orden.id);
     const clockIds = new Set((db.eventosOperacion ?? []).map((event) => event.operacionId));
-    const hasHistory = (op: OperacionRecord) => op.tieneAvances || clockIds.has(op.id);
+    const instructionIds = new Set((db.instruccionesOperacion ?? []).map((entry) => entry.operacionId));
+    const hasHistory = (op: OperacionRecord) => op.tieneAvances || clockIds.has(op.id) || instructionIds.has(op.id);
     const hasAnyProgress = existingOps.some(hasHistory);
     if (hasAnyProgress) {
       const incomingIds = new Set(parsedOps.map((op) => op.resolvedId));

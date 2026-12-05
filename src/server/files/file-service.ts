@@ -301,6 +301,7 @@ function isLinkInActorScope(actor: Actor, link: VinculoArchivoRecord): boolean {
 export function canReadAssignedPlan(db: SycloxDatabase, actor: Actor, archivoId: string, operacionId: string) {
   if (actor.ambito !== 'interno' || !hasPermission(actor, 'catalogo.planos.asignados.leer')) return false;
   const operation = db.operaciones.find((row) => row.id === operacionId && row.operarioId === actor.usuarioId);
+  if (db.instruccionesOperacion?.some((row) => row.operacionId === operacionId)) return false;
   const order = operation && db.ordenes.find((row) => row.id === operation.ordenId);
   if (!order || order.estado === 'entregada' || !canAccessEmpresa(actor, order.empresaId)) return false;
   const component = db.componentes.find((row) => row.id === order.componenteId);

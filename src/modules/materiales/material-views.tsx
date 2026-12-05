@@ -1,4 +1,4 @@
-import { ArrowLeft, Package } from 'lucide-react';
+import { ArrowLeft, FileSpreadsheet, Package } from 'lucide-react';
 import type { OrdenListadoItem } from '@/modules/produccion/orders-service';
 import {
   ButtonLink,
@@ -19,9 +19,11 @@ import { MaterialsClient } from './materials-client';
 export function MaterialsList({
   ordenes,
   permisos = [],
+  canImport = false,
 }: {
   ordenes: OrdenListadoItem[];
   permisos?: readonly PermisoCodigo[];
+  canImport?: boolean;
 }) {
   const flow = permisos.length
     ? buildOperationalStageFlow({ activeStageId: 'materiales', permisos })
@@ -32,7 +34,13 @@ export function MaterialsList({
       <PageHeading
         title="Consumos de materiales"
         description="Consulta consumos por material y unidad, ajustes auditados y totales por orden."
-      />
+      >
+        {canImport && (
+          <ButtonLink href="/materiales/importaciones" icon={FileSpreadsheet} variant="primary">
+            Importar consumos (CSV / XLSX)
+          </ButtonLink>
+        )}
+      </PageHeading>
       {flow.steps.length > 0 && (
         <FlowStepper
           eyebrow="Flujo operativo HANEX"

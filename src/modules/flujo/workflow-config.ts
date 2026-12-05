@@ -62,6 +62,14 @@ export const HANEX_OPERATIONAL_FLOW: readonly ModuleFlowEntry[] = [
     icono: 'calendar',
   },
   {
+    id: 'preparacion',
+    nombre: 'Preparación técnica',
+    corto: 'Preparación',
+    descripcion: 'Revisiones documentales e instrucciones fijas por operación.',
+    ruta: '/preparacion',
+    icono: 'clipboard',
+  },
+  {
     id: 'planta',
     nombre: 'Planta y avances',
     corto: 'Planta',
@@ -100,6 +108,22 @@ export const HANEX_OPERATIONAL_FLOW: readonly ModuleFlowEntry[] = [
     descripcion: 'Reportes de desempeño y evaluaciones posteriores al despacho.',
     ruta: '/posventa',
     icono: 'wrench',
+  },
+  {
+    id: 'finanzas',
+    nombre: 'Finanzas y cobros',
+    corto: 'Finanzas',
+    descripcion: 'Movimientos por cobrar, por pagar y detalle contable.',
+    ruta: '/finanzas',
+    icono: 'file-text',
+  },
+  {
+    id: 'asistencia',
+    nombre: 'Asistencia y pagos',
+    corto: 'Asistencia',
+    descripcion: 'Marcaciones del personal, validaciones y estimación de pagos.',
+    ruta: '/finanzas/asistencia',
+    icono: 'list-checks',
   },
 ];
 
@@ -570,4 +594,69 @@ export function buildPortalClientFlowNav({
     previous: activeIdx > 0 ? steps[activeIdx - 1] : null,
     next: activeIdx >= 0 && activeIdx < steps.length - 1 ? steps[activeIdx + 1] : null,
   };
+}
+
+export function buildFinanceFlowSteps({
+  activeStepId,
+  permisos,
+  movimientoDoc,
+}: {
+  activeStepId: 'movimientos' | 'asistencia';
+  permisos: readonly string[];
+  movimientoDoc?: string;
+}): {
+  steps: FlowStepItem[];
+  previous: FlowStepItem | null;
+  next: FlowStepItem | null;
+} {
+  const rawSteps: {
+    id: 'movimientos' | 'asistencia';
+    label: string;
+    shortLabel: string;
+    description: string;
+    href: string;
+    route: InternalPage;
+    icon: FlowIconKey;
+  }[] = [
+    {
+      id: 'movimientos',
+      label: movimientoDoc ? `Movimientos (${movimientoDoc})` : 'Movimientos y cobros',
+      shortLabel: 'Finanzas',
+      description: 'Cuentas por cobrar, por pagar y detalle',
+      href: '/finanzas',
+      route: '/finanzas',
+      icon: 'file-text',
+    },
+    {
+      id: 'asistencia',
+      label: 'Asistencia y pagos',
+      shortLabel: 'Asistencia',
+      description: 'Marcaciones, correcciones y estimación',
+      href: '/finanzas/asistencia',
+      route: '/finanzas/asistencia',
+      icon: 'list-checks',
+    },
+  ];
+
+  const visible = rawSteps.filter((step) => canOpenInternalPage(step.route, permisos));
+  const currentIdx = visible.findIndex((step) => step.id === activeStepId);
+
+  const steps: FlowStepItem[] = visible.map((step, idx) => ({
+    id: step.id,
+    label: step.label,
+    shortLabel: step.shortLabel,
+    description: step.description,
+    href: step.href,
+    icon: step.icon,
+    status:
+      step.id === activeStepId
+        ? 'current'
+        : currentIdx !== -1 && idx < currentIdx
+          ? 'completed'
+          : 'upcoming',
+  }));
+
+  const previous = currentIdx > 0 ? steps[currentIdx - 1] : null;
+  const next = currentIdx >= 0 && currentIdx < steps.length - 1 ? steps[currentIdx + 1] : null;
+  return { steps, previous, next };
 }

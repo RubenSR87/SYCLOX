@@ -66,9 +66,8 @@ export function QualityDetailClient({
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const reloadQualityState = useCallback(async () => {
-    const limite = Math.max(20, inspecciones.length);
     const [inspRes, trazRes] = await Promise.all([
-      qualityPort.listarInspecciones({ ordenId, pagina: 1, limite }),
+      qualityPort.listarInspecciones({ ordenId, pagina: 1, limite: 20 }),
       canTrace ? qualityPort.consultarTrazabilidad({ ordenId }) : null,
     ]);
     if (inspRes.ok) {
@@ -76,7 +75,7 @@ export function QualityDetailClient({
       setTotalInspecciones(inspRes.meta?.total ?? inspRes.data.length);
     }
     if (trazRes?.ok) setEventos(trazRes.data);
-  }, [canTrace, inspecciones.length, ordenId, qualityPort]);
+  }, [canTrace, ordenId, qualityPort]);
 
   useEffect(() => {
     let active = true;
@@ -97,14 +96,14 @@ export function QualityDetailClient({
   async function handleLoadMoreInspections() {
     setBusy(true);
     setErrorMessage(null);
-    const nextLimite = inspecciones.length + 20;
-    const res = await qualityPort.listarInspecciones({ ordenId, pagina: 1, limite: nextLimite });
+    const pagina = Math.floor(inspecciones.length / 20) + 1;
+    const res = await qualityPort.listarInspecciones({ ordenId, pagina, limite: 20 });
     setBusy(false);
     if (!res.ok) {
       setErrorMessage(res.detail);
       return;
     }
-    setInspecciones(res.data);
+    setInspecciones([...inspecciones, ...res.data]);
     setTotalInspecciones(res.meta?.total ?? res.data.length);
   }
 

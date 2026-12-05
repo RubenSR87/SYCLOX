@@ -25,8 +25,16 @@ Comercial proporciona la referencia aceptada persistida. `orders-service` valida
 | Sistema | Observado | MVP y siguiente decisión |
 | --- | --- | --- |
 | EMITE | Pantallas de clientes, productos, cotizaciones y órdenes de venta. | Referencia manual sintética con origen y aceptación. Confirmar capacidades y mecanismos de intercambio antes de diseñar conector o ampliar comercial. |
-| Mastercam | Preparación o programación CNC. | Referencia a revisión de instrucción por operación si se ratifica HU18. Confirmar formatos, control de revisiones y distribución. Las cantidades fabricadas provienen de planta. |
-| Excel | Hojas usadas en ciertas actividades. | Adaptador de prueba con esquema propio y explícitamente sintético. Obtener archivos anonimizados y acuerdos de mapeo antes de aceptar formatos de HANEX. |
+| Mastercam | Preparación o programación CNC. | El MVP fija revisiones de PDF por operación. Confirmar los formatos de exportación, el control de revisiones y la distribución de HU18. Las cantidades fabricadas provienen de planta. |
+| Excel | Hojas usadas en ciertas actividades. | Importación de consumos con mapeo y plantillas DEMO. Obtener archivos anonimizados y acuerdos de mapeo antes de adoptar formatos de HANEX. |
 | Huellero | Dispositivo de asistencia en implementación con programa propio. | Validación posterior de exportación de marcaciones y acceso. Cualquier uso biométrico, geolocalización o nómina requiere requisitos específicos antes de diseñarse. |
 
 Infraestructura traduce entradas a comandos del dominio. Para importación, validar por fila y mostrar errores en vista previa. Confirmar el conjunto válido con su huella y clave de idempotencia en transacción; si cambia el origen o alguna fila es inválida, conservar el estado anterior. Vincular registros por origen, ámbito y referencia externa normalizada. Las integraciones del MVP se prueban con adaptadores sintéticos, sin credenciales empresariales.
+
+## Adaptadores del MVP
+
+El primer importador admite CSV UTF-8 separado por comas y la primera hoja de XLSX. El esquema DEMO usa origen, orden, materialId, unidad, fecha y cantidad. Admite 1 MB y hasta 500 filas de datos. El navegador envía correspondencia y huella al confirmar, y el servidor vuelve a validar permisos, alcance y filas. Los demás procesos requieren un contrato de columnas propio y un adaptador que use los comandos de su módulo.
+
+Asistencia usa marcaciones sintéticas, correcciones justificadas y tarifas ilustrativas. El contrato AttendanceSource prevé un exportador autorizado. Falta confirmar marca, modelo, software, formatos, fuente oficial, tratamiento de turnos y criterios de pago.
+
+Preparación Técnica referencia el PDF confirmado que ya existe en Catálogo. Falta confirmar versión de Mastercam, exportaciones, ubicación de archivos y procedimiento real de Aldair. La preparación documental queda separada de cronómetro, mecanizado y avances.

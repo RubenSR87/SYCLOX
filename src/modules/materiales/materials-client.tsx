@@ -13,21 +13,21 @@ import {
 export function MaterialsClient({
   ordenId,
   ordenCerrada,
+  canCreate,
+  canAdjust,
   materiales,
   initialConsumos,
   initialTotalConsumos,
   initialTotales,
-  canCreate = true,
-  canAdjust = true,
 }: {
   ordenId: string;
   ordenCerrada: boolean;
+  canCreate: boolean;
+  canAdjust: boolean;
   materiales: { id: string; nombre: string }[];
   initialConsumos: ConsumoVista[];
   initialTotalConsumos?: number;
   initialTotales: TotalConsumoVista[];
-  canCreate?: boolean;
-  canAdjust?: boolean;
 }) {
   const port = useMemo(() => createHttpMaterialsPort(), []);
 
@@ -50,11 +50,11 @@ export function MaterialsClient({
   const [feedback, setFeedback] = useState<string | null>(null);
   const idemRef = useRef<string | null>(null);
 
-  async function reload(nextLimite?: number) {
-    const limite = nextLimite ?? Math.max(20, consumos.length);
-    const res = await port.listarConsumos(ordenId, { pagina: 1, limite });
+  async function reload(append = false) {
+    const pagina = append ? Math.floor(consumos.length / 20) + 1 : 1;
+    const res = await port.listarConsumos(ordenId, { pagina, limite: 20 });
     if (res.ok) {
-      setConsumos(res.data.consumos);
+      setConsumos(append ? [...consumos, ...res.data.consumos] : res.data.consumos);
       setTotalConsumos(res.data.total ?? res.data.consumos.length);
       setTotales(res.data.totales);
     }
@@ -245,7 +245,11 @@ export function MaterialsClient({
                       type="button"
                       className="button button--secondary"
                       disabled={busy}
-                      onClick={() => void reload(consumos.length + 20)}
+                      onClick={async () => {
+                        setBusy(true);
+                        await reload(true);
+                        setBusy(false);
+                      }}
                     >
                       Cargar más consumos ({totalConsumos - consumos.length} restantes)
                     </button>
@@ -256,6 +260,7 @@ export function MaterialsClient({
           </div>
         </div>
 
+        {canCreate && (
         <div className="panel">
           <div className="panel-heading">
             <h2>
@@ -264,11 +269,6 @@ export function MaterialsClient({
             </h2>
           </div>
           <div className="panel-body">
-            {!canCreate ? (
-              <p className="muted small">
-                Tu perfil tiene acceso en modo consulta para consumos de materiales. No incluye registro ni ajustes de consumo.
-              </p>
-            ) : (
             <form
               className="stack"
               method="post"
@@ -344,9 +344,9 @@ export function MaterialsClient({
                 </button>
               </div>
             </form>
-            )}
           </div>
         </div>
+        )}
       </div>
     </div>
   );

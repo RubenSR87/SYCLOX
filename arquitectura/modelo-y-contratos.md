@@ -4,6 +4,9 @@ Los nombres de esta guía identifican los datos que comparten las fichas de A y 
 
 ## Identidad y permisos
 
+- `/finanzas` y `/finanzas/{movimiento}` requieren `finanzas.demo.leer`. La tabla y el detalle consultan la misma colección ficticia en memoria. Los indicadores usan los filtros de la tabla y suman importes enteros en céntimos. No hay escrituras financieras ni integración externa.
+- Sin sesión, las páginas protegidas redirigen a Acceso y la API devuelve `401`. Las páginas de `403` y `404` conservan el estado HTTP y permiten volver a Módulos. Los errores inesperados muestran un mensaje genérico con reintento.
+
 - Persona, cuenta y rol se modelan por separado. La identidad DEMO nominativa aporta un ID de usuario propio y un nombre visible en `SesionPublica.usuario`. El nombre y el correo no conceden capacidades. Las asignaciones y la auditoría siguen vinculadas al ID original y los permisos provienen del perfil y del alcance vigentes.
 - La supervisión de Planta usa `produccion.supervision.leer` y conserva el alcance de empresa. Ejecutar eventos y avances sigue requiriendo asignación. La administración usa `identidad.usuarios.leer` e `identidad.roles.administrar` para delegar solo roles adicionales autorizados. `versionRoles` protege contra escrituras concurrentes y la bitácora se guarda en la misma transacción JSON que la asignación. La adaptación relacional deberá conservar ambas garantías.
 
@@ -103,3 +106,9 @@ Validar identidad, capacidad y ámbito en servidor. Bloquear el ítem, operació
 | Solicitud y reporte | A envía una solicitud por empresa. B envía un reporte para la entrega de A con `horasUso: null` y una foto sintética. A y B ejecutan listados y descargas con ambas sesiones. |
 
 Los identificadores anteriores nombran escenarios. Si los genera la base, las pruebas conservan los IDs devueltos al crear. Los archivos y cuentas usados para validar corresponden a datos de desarrollo. [Entregas de A](plan-desarrollador-a.md), [entregas de B](plan-desarrollador-b.md).
+
+## Consumos importados y revisiones técnicas
+
+Las colecciones JSON opcionales conservan compatibilidad con estados anteriores. `importacionesMateriales` guarda lote, huella, archivo de origen, autor, fecha y relación entre referencias externas, órdenes y consumos. La clave de duplicado combina empresa e identificador externo. El lote se confirma en una sola transacción.
+
+`preparacionesTecnicas` relaciona componente, orden y archivo PDF confirmado. Conserva revisión del catálogo, versión de concurrencia, estado e historial con autor, fecha y acción. `instruccionesOperacion` fija una revisión aprobada antes del inicio. Los registros de ejecución conservan sus contratos de cantidades y tiempos.

@@ -50,7 +50,7 @@ export default async function NewQuotePage({
         empresaNombre: s.empresaNombre ?? '',
         cantidad: s.cantidad,
         descripcion: s.descripcion,
-        referencia: s.referencia ?? null,
+        referencia: db.solicitudes.find((raw) => raw.id === s.id)?.referencia ?? null,
       }))}
       permisos={actor.permisos}
     />

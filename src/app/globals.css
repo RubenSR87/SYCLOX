@@ -272,7 +272,11 @@ svg { flex-shrink: 0; }
 .pipeline small { color: var(--muted); }
 .stage-count { display: grid; place-items: center; border-radius: 10px; width: 31px; height: 31px; background: #e5e7eb; font: 700 .9rem var(--mono); flex: 0 0 auto; }
 .pipeline li[data-active=true] .stage-count { background: var(--yellow); }
-.table-wrap { overflow-x: auto; }
+.table-wrap { overflow-x: auto; max-width: 100%; }
+.table-wrap > table { border-collapse: collapse; width: 100%; text-align: left; }
+.table-wrap th, .table-wrap td { padding: .65rem .75rem; vertical-align: top; }
+.table-wrap thead { background: color-mix(in srgb, var(--gold) 11%, transparent); }
+.table-wrap tbody tr { border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent); }
 .order-table { width: 100%; border-collapse: collapse; text-align: left; }
 .order-table th, .order-table td { padding: 9px 11px; border-bottom: 1px solid #e8e9ed; }
 .order-table tr:last-child td { border-bottom: none; }

@@ -421,13 +421,23 @@ async function runPortContractChecks() {
     'materiales.consumos.ajustar',
     'identidad.usuarios.leer',
     'identidad.roles.administrar',
+    'finanzas.demo.leer',
+    'asistencia.demo.revisar',
+    'materiales.importar',
+    'produccion.instrucciones.leer',
+    'produccion.instrucciones.editar',
+    'produccion.instrucciones.vincular',
   ]) {
     assert.ok(ownerPerms.includes(requiredPerm), `propietario should include ${requiredPerm}`);
   }
   const matPerms = permMod.getPermissionsMapForProfile('materiales_logistica');
   assert.ok(matPerms.includes('materiales.consumos.ajustar'));
+  assert.ok(matPerms.includes('materiales.importar'));
   const comPerms = permMod.getPermissionsMapForProfile('comercial');
   assert.ok(comPerms.includes('cotizaciones.publicar'));
+  const admPerms = permMod.getPermissionsMapForProfile('administracion');
+  assert.ok(admPerms.includes('finanzas.demo.leer'));
+  assert.ok(admPerms.includes('asistencia.demo.revisar'));
 
   console.log('✓ Contratos y adaptadores sintéticos A1-01 a A4-01 verificados');
 }
@@ -896,6 +906,35 @@ async function runBrowserRouteChecks() {
     const recepcionesIndexHtml = await (await materiales.fetch('/produccion/recepciones')).text();
     assert.ok(recepcionesIndexHtml.includes('¿De dónde salen los lotes y saldos disponibles?'));
     assert.ok(recepcionesIndexHtml.includes(newOp.numeroOrden));
+
+    // Flujo Finanzas + Asistencia (Jhuliana / administracion), Preparación Técnica e Importación Materiales
+    const adminFinUser = new CookieClient();
+    const adminFinLogin = await adminFinUser.json('/api/auth/sign-in/email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'demo.administracion@hanex.example', password: demoPassword }),
+    });
+    assert.equal(adminFinLogin.response.status, 200);
+    const finModHtml = await (await adminFinUser.fetch('/modulos')).text();
+    assert.ok(finModHtml.includes('/finanzas'), 'Jhuliana/administracion debe ver Finanzas en /modulos');
+    assert.ok(finModHtml.includes('/finanzas/asistencia'), 'Jhuliana/administracion debe ver Asistencia en /modulos');
+    const finHtml = await (await adminFinUser.fetch('/finanzas')).text();
+    assert.ok(finHtml.includes('Flujo de Administración y Finanzas'));
+    assert.equal((await adminFinUser.fetch('/finanzas/asistencia')).status, 200);
+
+    const prepUser = new CookieClient();
+    const prepLogin = await prepUser.json('/api/auth/sign-in/email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'demo.preparacion_tecnica@hanex.example', password: demoPassword }),
+    });
+    assert.equal(prepLogin.response.status, 200);
+    const prepHtml = await (await prepUser.fetch('/preparacion')).text();
+    assert.ok(prepHtml.includes('Preparación técnica'));
+
+    const matListHtml = await (await materiales.fetch('/materiales')).text();
+    assert.ok(matListHtml.includes('/materiales/importaciones'));
+    assert.equal((await materiales.fetch('/materiales/importaciones')).status, 200);
 
     console.log('✓ Rutas SSR, aislamiento por URL directa, /modulos, HU19, certificados, PDFs, Fases 5-7 y flujo E2E completo verificados');
   } finally {

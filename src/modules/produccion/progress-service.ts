@@ -52,6 +52,7 @@ export interface AsignacionPlantaItem {
   saldo: number;
   toleranciaReferencia: string;
   planoArchivoId?: string;
+  preparacionId?: string;
 }
 
 export interface AvanceVista extends AvanceRecord {
@@ -129,6 +130,8 @@ export async function listarAsignacionesPlanta(
         d.nombre.toLowerCase().includes('tolerancia'),
       );
       const archivoId = comp?.planoVigente?.archivoId;
+      const preparacionId = op.operarioId === actor.usuarioId && hasPermission(actor, 'catalogo.planos.asignados.leer')
+        ? db.instruccionesOperacion?.find((link) => link.operacionId === op.id)?.preparacionId : undefined;
 
       return {
         operacionId: op.id,
@@ -149,7 +152,8 @@ export async function listarAsignacionesPlanta(
         completadas: Math.max(0, op.cantidadObjetivo - op.saldo),
         saldo: op.saldo,
         toleranciaReferencia: tolDim ? `${tolDim.valor} ${tolDim.unidad}` : 'Según plano vigente',
-        planoArchivoId: archivoId && canReadAssignedPlan(db, actor, archivoId, op.id) ? archivoId : undefined,
+        preparacionId,
+        planoArchivoId: !preparacionId && archivoId && canReadAssignedPlan(db, actor, archivoId, op.id) ? archivoId : undefined,
       };
     })
     .sort((a, b) => {

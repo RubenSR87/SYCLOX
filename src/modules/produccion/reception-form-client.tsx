@@ -12,12 +12,14 @@ import {
 export function ReceptionFormClient({
   ordenId,
   initialSummary,
+  canReceive,
 }: {
   ordenId: string;
   numeroOrden: string;
   componenteId: string;
   numeroParte: string;
   initialSummary: ResumenRecepcionesOrden;
+  canReceive: boolean;
 }) {
   const receptionPort = useMemo(() => createHttpReceptionPort(), []);
 
@@ -84,6 +86,7 @@ export function ReceptionFormClient({
       )}
 
       <div className="columns">
+        {canReceive && (
         <div className="panel">
           <div className="panel-heading">
             <h2>
@@ -153,7 +156,7 @@ export function ReceptionFormClient({
               )}
 
               <div className="actions">
-                <button className="button button--primary" type="submit" disabled={submitting}>
+                <button className="button button--primary" type="submit" disabled={submitting || !availableLotes.some((lot) => lot.liberacionId === liberacionId)}>
                   <CheckCircle2 size={17} aria-hidden="true" />
                   {submitting ? 'Registrando recepción...' : 'Confirmar recepción'}
                 </button>
@@ -161,6 +164,7 @@ export function ReceptionFormClient({
             </form>
           </div>
         </div>
+        )}
 
         <div className="stack">
           <div className="panel">

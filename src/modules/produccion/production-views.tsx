@@ -207,7 +207,9 @@ export function PlantView({
       {!main ? (
         <Panel title="Asignaciones del operario" icon={Factory}>
           <EmptyState title="Sin operaciones asignadas">
-            No tienes operaciones de producción asignadas en este momento.
+            {permisos.includes('produccion.supervision.leer')
+              ? 'No hay operaciones activas en las empresas de tu ámbito.'
+              : 'Cuando Planeamiento programe una operación a tu nombre, aparecerá aquí con su máquina, turno y acceso al cronómetro.'}
           </EmptyState>
         </Panel>
       ) : (
@@ -289,7 +291,10 @@ export function PlantView({
           </div>
 
           <Panel title="Referencias de trabajo" icon={Ruler}>
-            {main.planoArchivoId ? (
+            {main.preparacionId ? (
+              <RowLink href={`/api/v1/produccion/preparaciones?documento=${encodeURIComponent(main.preparacionId)}&operacion=${encodeURIComponent(main.operacionId)}`}
+                label="Descargar revisión aprobada para esta operación" />
+            ) : main.planoArchivoId ? (
               <RowLink
                 href={`/api/v1/archivos/${encodeURIComponent(main.planoArchivoId)}?operacionId=${encodeURIComponent(main.operacionId)}`}
                 label="Descargar plano vigente"

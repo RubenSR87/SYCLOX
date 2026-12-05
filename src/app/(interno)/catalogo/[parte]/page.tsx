@@ -37,5 +37,5 @@ export default async function PartPage({
     throw error;
   }
 
-  return <PartView part={data.part} history={data.history.items} tab={vista} />;
+  return <PartView part={data.part} history={data.history.items} tab={vista} canEdit={actor.permisos.includes('catalogo.editar')} />;
 }

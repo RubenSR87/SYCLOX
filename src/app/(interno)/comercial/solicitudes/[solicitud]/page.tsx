@@ -24,5 +24,5 @@ export default async function InternalRequestPage({
     throw error;
   }
 
-  return <RequestDetail request={detail} />;
+  return <RequestDetail request={detail} canCreate={actor.permisos.includes('cotizaciones.editar')} />;
 }

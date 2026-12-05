@@ -19,7 +19,7 @@ export async function ReceptionView({ order, actor }: { order: OrdenListadoItem;
         <ButtonLink href="/produccion/recepciones" icon={ArrowLeft}>
           Recepciones
         </ButtonLink>
-        <ButtonLink href={'/calidad/' + order.numeroOrden}>Ver calidad</ButtonLink>
+        {actor.permisos.includes('calidad.inspecciones.leer') && <ButtonLink href={'/calidad/' + order.numeroOrden}>Ver calidad</ButtonLink>}
       </PageHeading>
       <ReceptionFormClient
         ordenId={order.id}
@@ -27,6 +27,7 @@ export async function ReceptionView({ order, actor }: { order: OrdenListadoItem;
         componenteId={order.componenteId}
         numeroParte={order.numeroParte}
         initialSummary={summary}
+        canReceive={actor.permisos.includes('produccion.recepciones.crear')}
       />
     </>
   );

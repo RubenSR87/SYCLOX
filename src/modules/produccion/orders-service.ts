@@ -184,7 +184,7 @@ export async function listarOrdenes(
   return paginateSlice(visibles, pagination);
 }
 
-type PermisoOrdenArea = Extract<PermisoCodigo, 'ordenes.leer' | 'ordenes.editar' | 'calidad.inspecciones.leer' |
+type PermisoOrdenArea = Extract<PermisoCodigo, 'ordenes.leer' | 'ordenes.editar' | 'produccion.instrucciones.leer' | 'calidad.inspecciones.leer' |
   'calidad.inspecciones.crear' | 'materiales.consumos.leer' | 'produccion.recepciones.leer'>;
 
 export async function obtenerOrdenAutorizada(actor: Actor, ordenIdOrNumero: string, area: PermisoOrdenArea = 'ordenes.leer'): Promise<OrdenListadoItem> {

@@ -29,9 +29,12 @@ export const internalPagePermissions = {
   '/calidad': ['calidad.inspecciones.leer'],
   '/calidad/inspecciones/nueva': ['calidad.inspecciones.crear'],
   '/materiales': ['materiales.consumos.leer'],
+  '/materiales/importaciones': ['materiales.importar'],
+  '/preparacion': ['produccion.instrucciones.leer'],
   '/posventa': ['posventa.reportes.leer'],
   '/posventa/nuevo': ['posventa.reportes.crear'],
   '/administracion': ['identidad.usuarios.leer'],
+  '/finanzas': ['finanzas.demo.leer'],
 } satisfies Record<string, readonly PermisoCodigo[] | null>;
 
 export type InternalPage = keyof typeof internalPagePermissions;

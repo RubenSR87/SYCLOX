@@ -261,3 +261,9 @@ Registrar un avance superior al saldo devuelve `409`. El formulario conserva los
   "code": "SALDO_INSUFICIENTE"
 }
 ```
+
+## Importación de consumos y preparación técnica
+
+- `POST /api/v1/materiales/importaciones` acepta multipart con area=materiales, archivo, mapping JSON opcional y huella opcional. Devuelve vista previa con 200. Con huella, confirma un lote y devuelve 201. Cambios de huella, duplicados y pérdida de validez devuelven 409.
+- `GET /api/v1/produccion/preparaciones?orden=...` lista revisiones de una orden. `?documento=...&operacion=...` permite descargar el PDF fijo al operario asignado. Los lectores técnicos autorizados pueden consultar el documento por revisión.
+- `POST /api/v1/produccion/preparaciones` admite accion crear, enviar, aprobar o vincular. Crear recibe orden. Las transiciones reciben revisionId y version. Vincular también recibe operacionId. La versión desactualizada devuelve 409.

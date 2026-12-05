@@ -13,12 +13,16 @@ import {
 export function MaterialsClient({
   ordenId,
   ordenCerrada,
+  canCreate,
+  canAdjust,
   materiales,
   initialConsumos,
   initialTotales,
 }: {
   ordenId: string;
   ordenCerrada: boolean;
+  canCreate: boolean;
+  canAdjust: boolean;
   materiales: { id: string; nombre: string }[];
   initialConsumos: ConsumoVista[];
   initialTotales: TotalConsumoVista[];
@@ -171,7 +175,7 @@ export function MaterialsClient({
                       <Status tone="accent">
                         {c.cantidadEfectiva} {c.unidad}
                       </Status>
-                      {!ordenCerrada && (
+                      {canAdjust && !ordenCerrada && (
                         <button
                           type="button"
                           className="button button--quiet"
@@ -185,7 +189,7 @@ export function MaterialsClient({
                       )}
                     </div>
                   </div>
-                  {adjustId === c.id && (
+                  {canAdjust && adjustId === c.id && (
                     <div className="form-grid" style={{ width: '100%' }}>
                       <div className="field">
                         <label htmlFor={`adj-c-${c.id}`}>Cantidad efectiva (0 anula)</label>
@@ -225,6 +229,7 @@ export function MaterialsClient({
           </div>
         </div>
 
+        {canCreate && (
         <div className="panel">
           <div className="panel-heading">
             <h2>
@@ -310,6 +315,7 @@ export function MaterialsClient({
             </form>
           </div>
         </div>
+        )}
       </div>
     </div>
   );

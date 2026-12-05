@@ -75,11 +75,13 @@ export async function MaterialDetail({
         <ButtonLink href="/materiales" icon={ArrowLeft}>
           Materiales
         </ButtonLink>
-        <ButtonLink href={'/produccion/' + order.numeroOrden}>Ver orden</ButtonLink>
+        {actor.permisos.includes('ordenes.leer') && <ButtonLink href={'/produccion/' + order.numeroOrden}>Ver orden</ButtonLink>}
       </PageHeading>
       <MaterialsClient
         ordenId={order.id}
         ordenCerrada={data.ordenCerrada}
+        canCreate={actor.permisos.includes('materiales.consumos.crear')}
+        canAdjust={actor.permisos.includes('materiales.consumos.ajustar')}
         materiales={materiales}
         initialConsumos={data.consumos}
         initialTotales={data.totales}

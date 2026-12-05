@@ -478,6 +478,64 @@ test('HU16 por HTTP con Next.js en producción y datos sintéticos aislados', as
     await expectStatus(await apply({ roles: [], version: target.version + 1 }), 200);
   });
 
+  await t.test('Finanzas DEMO, acciones de Calidad y respuestas de acceso diferenciadas', async () => {
+    const [finance, owner, planner, quality, worker] = await Promise.all([
+      namedActor('jhuliana'), namedActor('javier'), namedActor('karen'),
+      demoActor('calidad'), namedActor('aldair'),
+    ]);
+    const modules = await (await activeServer.request('/modulos', finance)).text();
+    const attendance = await expectStatus(await activeServer.request('/finanzas/asistencia', finance), 200);
+    assert.match(await attendance.text(), /Validar en DEMO|Aprobar estimación DEMO/);
+    const ownerAttendance = await expectStatus(await activeServer.request('/finanzas/asistencia', owner), 200);
+    assert.doesNotMatch(await ownerAttendance.text(), /Aprobar estimación DEMO/);
+    await expectStatus(await activeServer.request('/finanzas/asistencia', planner), 403);
+    const { attendanceForPeriod, estimateAttendancePay } = await import('../src/modules/finanzas/attendance-demo.ts');
+    const duplicate = attendanceForPeriod('2026-12', {}).find((row) => row.duplicate);
+    assert.equal(duplicate.payable, 0);
+    const corrected = attendanceForPeriod('2026-12', { [duplicate.id]: [{
+      entry: '08:00', exit: '16:00', reason: 'Revisión sintética', at: '2026-12-02T20:00:00Z',
+    }] }).find((row) => row.id === duplicate.id);
+    assert.equal(corrected.payable, 480);
+    assert.equal(estimateAttendancePay('18', corrected.payable), 14400);
+    assert.ok(modules.includes('href="/finanzas"'));
+    assert.ok(!modules.includes('href="/administracion"'));
+    assert.equal((await activeServer.request('/administracion', finance)).status, 403);
+    await expectStatus(await api('/identidad/usuarios', finance), 403);
+    assert.equal((await activeServer.request('/finanzas', owner)).status, 200);
+    assert.equal((await activeServer.request('/finanzas', planner)).status, 403);
+    const deniedDetail = await activeServer.request('/finanzas/p-01', planner);
+    assert.equal(deniedDetail.status, 403);
+    assert.match(await deniedDetail.text(), /Acceso restringido/);
+    const response = await activeServer.request('/finanzas?tipo=pago&estado=pendiente&q=prisma', finance);
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    const expected = new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' }).format(832.25);
+    const visible = html.split('</table>')[0];
+    assert.equal(visible.split(expected).length - 1, 2, 'el total filtrado coincide con el importe de la tabla');
+    assert.match(visible, /DEMO-P001/);
+    assert.doesNotMatch(visible, /DEMO-C001|DEMO-P002/);
+    assert.match(await (await activeServer.request('/finanzas/p-01', finance)).text(), /Insumos de taller/);
+    const missing = await activeServer.request('/finanzas/no-existe', finance);
+    assert.equal(missing.status, 404);
+    assert.match(await missing.text(), /Vista no encontrada/);
+
+    const anonymous = await activeServer.request('/finanzas');
+    assert.equal(anonymous.status, 307);
+    assert.equal(anonymous.headers.get('location'), '/acceso');
+    await expectStatus(await activeServer.request('/api/v1/calidad/inspecciones'), 401);
+    const qualityHome = (actor) => activeServer.request('/calidad', actor);
+    assert.doesNotMatch(await (await qualityHome(owner)).text(), /href="\/calidad\/inspecciones\/nueva"/);
+    assert.match(await (await qualityHome(quality)).text(), /href="\/calidad\/inspecciones\/nueva"/);
+    assert.equal((await activeServer.request('/calidad/inspecciones/nueva', quality)).status, 200);
+    assert.equal((await activeServer.request('/calidad/inspecciones/nueva', owner)).status, 403);
+    await expectStatus(await post('/calidad/inspecciones', {}, 'quality-readonly', owner.cookie), 403);
+    assert.match(await (await activeServer.request('/produccion/planta', worker)).text(), /Cuando Planeamiento programe/);
+    assert.match(await (await activeServer.request('/catalogo', worker)).text(), /href="\/catalogo\/nuevo"/);
+    assert.doesNotMatch(await (await activeServer.request('/catalogo', owner)).text(), /href="\/catalogo\/nuevo"/);
+    assert.equal((await activeServer.request('/catalogo/nuevo', worker)).status, 200);
+    assert.equal((await activeServer.request('/catalogo/nuevo', owner)).status, 403);
+  });
+
   await t.test('HU05: ventanas adyacentes, solapes, secuencia y versión', async () => {
     const planner = await demoActor('planeamiento_pcp');
     const path = '/ordenes/ord-demo-a1/programacion';
@@ -497,6 +555,34 @@ test('HU16 por HTTP con Next.js en producción y datos sintéticos aislados', as
     await expectStatus(await program([first, second]), 200);
     await expectStatus(await program([first]), 409);
     assert.equal((await (await api(path)).json()).data.operaciones.length, 2);
+  });
+
+  await t.test('Preparación técnica: separación de facultades, revisión fija y PDF asignado', async () => {
+    const aldair = await namedActor('aldair');
+    const karen = await namedActor('karen');
+    const elsi = await namedActor('elsi');
+    const worker = await login(activeServer, 'operario.cnc@hanex.example');
+    const path = '/produccion/preparaciones';
+    const command = (actor, data) => api(path, { method: 'POST', cookie: actor.cookie, data });
+    const create = { accion: 'crear', orden: 'ord-demo-a1' };
+    await expectStatus(await command(elsi, create), 403);
+    const { data: revision } = await (await expectStatus(await command(aldair, create), 200)).json();
+    const transition = (actor, accion, version, extra) =>
+      command(actor, { accion, revisionId: revision.id, version, ...extra });
+    await expectStatus(await transition(aldair, 'enviar', 1), 200);
+    await expectStatus(await transition(aldair, 'aprobar', 2), 403);
+    await expectStatus(await transition(karen, 'aprobar', 1), 409);
+    await expectStatus(await transition(karen, 'aprobar', 2), 200);
+    const schedule = await (await api('/ordenes/ord-demo-a1/programacion')).json();
+    const operacionId = schedule.data.operaciones[0].id;
+    await expectStatus(await transition(karen, 'vincular', 3, { operacionId }), 200);
+    await expectStatus(await transition(karen, 'vincular', 4, { operacionId }), 409);
+    const document = path + '?documento=' + revision.id + '&operacion=' + operacionId;
+    await expectStatus(await api(document, { cookie: worker.cookie }), 200);
+    assert.notEqual((await api(document, { cookie: elsi.cookie })).status, 200);
+    const saved = (await readState()).preparacionesTecnicas.find((row) => row.id === revision.id);
+    assert.equal(saved.estado, 'aprobada');
+    assert.deepEqual(saved.historial.map((entry) => entry.accion), ['crear', 'enviar', 'aprobar', 'vincular']);
   });
 
   await t.test('HU06/HU19: reloj persistente, saldo, cierre explícito y doble conteo', async () => {
@@ -531,6 +617,36 @@ test('HU16 por HTTP con Next.js en producción y datos sintéticos aislados', as
     await expectStatus(await advance(1, 'closed'), 409);
     const dashboard = (await (await api('/operacion/resumen')).json()).data;
     assert.equal(dashboard.piezasPorOrden.find((order) => order.ordenId === 'ord-1054').procesadas, 50);
+  });
+
+  await t.test('Importación de consumos: permiso, validación, vista previa sin cambios y deduplicación', async () => {
+    const logistics = await demoActor('materiales_logistica');
+    const path = activeServer.base + '/api/v1/materiales/importaciones';
+    const header = 'origen,orden,materialId,unidad,fecha,cantidad\n';
+    const valid = header + 'HU16-IMPORT,OP-DEMO-A1,mat-bronce-660,kg,2026-12-01,0.125\n';
+    const request = (content, cookie = logistics.cookie, huella, name = 'consumos-demo.csv') => {
+      const body = new FormData();
+      body.append('archivo', new Blob([content]), name);
+      body.append('area', 'materiales');
+      if (huella) body.append('huella', huella);
+      return fetch(path, { method: 'POST', headers: { cookie, origin: activeServer.base }, body });
+    };
+    await expectStatus(await request(valid, scoped.cookie), 403);
+    await expectStatus(await request('invalid', logistics.cookie, undefined, 'incorrecto.xlsx'), 422);
+    const original = await readState();
+    const workbook = await readFile(new URL('../public/plantillas/consumos-demo.xlsx', import.meta.url));
+    const excel = await (await expectStatus(await request(workbook, logistics.cookie, undefined, 'consumos-demo.xlsx'), 200)).json();
+    assert.equal(excel.data.validas, 1);
+    const invalid = await (await request(valid.replace('0.125', '-1'))).json();
+    assert.equal(invalid.data.rechazadas, 1);
+    const preview = await (await expectStatus(await request(valid), 200)).json();
+    assert.equal(preview.data.validas, 1);
+    assert.deepEqual(await readState(), original);
+    const report = await (await expectStatus(await request(valid, logistics.cookie, preview.data.huella), 201)).json();
+    await expectStatus(await request(valid, logistics.cookie, preview.data.huella), 409);
+    const saved = await readState();
+    assert.equal(saved.importacionesMateriales.find((row) => row.id === report.data.id).registros.length, 1);
+    assert.equal(saved.consumos.length, (original.consumos?.length ?? 0) + 1);
   });
 
   await t.test('HU08: decimales exactos, unidades separadas, ajustes y alcance', async () => {
@@ -692,11 +808,14 @@ test('HU16 por HTTP con Next.js en producción y datos sintéticos aislados', as
     const operation = (await planned.json()).data.operaciones[0];
     const assignments = (await (await api('/planta/asignaciones?fecha=2027-02-01', worker)).json()).data;
     assert.deepEqual(assignments.map((row) => row.ordenId), [order.id]);
+    await expectStatus(await api('/operaciones/op-1054-2/eventos', worker), 403);
     const opPath = `/operaciones/${operation.id}`;
     await expectStatus(await post(opPath + '/eventos', { tipo: 'inicio', versionEsperada: 1 }, 'flow-start', worker.cookie), 201);
     const advance = { cantidad: 5, maquinaId: 'maq-cnc-02', fechaEjecucion: '2027-02-01', duracionMin: 1 };
     await expectStatus(await post(opPath + '/avances', { ...advance, maquinaId: 'maq-cnc-01' }, 'flow-wrong-machine', worker.cookie), 422);
     await expectStatus(await post(opPath + '/avances', advance, 'flow-progress', worker.cookie), 201);
+    const updatedOrder = await expectStatus(await api(orderPath, planner), 200);
+    assert.equal((await updatedOrder.json()).data.saldo, 0);
     await expectStatus(await post(opPath + '/eventos', { tipo: 'finalizacion', versionEsperada: 2 }, 'flow-end', worker.cookie), 201);
     await expectStatus(await post(orderPath + '/consumos', {
       materialId: 'mat-bronce-660', unidad: 'kg', cantidad: '2.000', fecha: '2027-02-01',

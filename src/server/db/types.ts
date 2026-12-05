@@ -39,6 +39,12 @@ export type PermisoCodigo =
   | 'trazabilidad.leer'
   | 'identidad.roles.administrar'
   | 'identidad.usuarios.leer'
+  | 'finanzas.demo.leer'
+  | 'asistencia.demo.revisar'
+  | 'materiales.importar'
+  | 'produccion.instrucciones.leer'
+  | 'produccion.instrucciones.editar'
+  | 'produccion.instrucciones.vincular'
   | 'produccion.supervision.leer'
   | 'materiales.consumos.leer'
   | 'materiales.consumos.crear'
@@ -494,6 +500,16 @@ export interface RegistroIdempotencia {
 }
 
 export interface SycloxDatabase {
+  importacionesMateriales?: {
+    id: string; huella: string; archivo: string; autorId: string; fecha: string;
+    registros: { origen: string; ordenId: string; consumoId: string }[];
+  }[];
+  preparacionesTecnicas?: {
+    id: string; ordenId: string; componenteId: string; revision: string; archivoId: string;
+    estado: 'pendiente' | 'en_revision' | 'aprobada'; version: number;
+    historial: { accion: string; actorId: string; fecha: string }[];
+  }[];
+  instruccionesOperacion?: { operacionId: string; preparacionId: string; actorId: string; fecha: string }[];
   auditoriaRoles?: {
     id: string; actorId: string; usuarioId: string; anterior: PerfilCodigo[];
     siguiente: PerfilCodigo[]; motivo: string; creadoEn: string; version: number;

@@ -8,6 +8,10 @@ Se consideró ocultar enlaces, conservar `ordenes.leer` y filtrar en cada vista,
 
 ## Perfiles y funciones observadas
 
+Jhuliana y Javier pueden consultar Administración y Finanzas en `/finanzas`. Los datos son DEMO y las tarjetas usan los mismos filtros que la tabla. La gestión técnica permanece en `/administracion` con capacidades independientes.
+
+En Calidad, la acción «Registrar» usa `calidad.inspecciones.crear`. La ruta y el endpoint conservan la guarda de servidor. Materiales, Recepción, Comercial y Catálogo también condicionan sus acciones principales. Planta explica a Aldair cómo aparecerá una asignación. Catálogo conserva «Nuevo componente» como formulario DEMO sin guardado.
+
 Javier figura como **Propietario / Dirección General**. Su perfil `propietario` abre los módulos internos, los indicadores de todas las empresas DEMO activas y la supervisión de operaciones sin asumir su ejecución. La bandeja de revisión consulta cotizaciones persistidas. Aprobar y publicar, modificar calidad y ajustar historiales quedan bajo facultades independientes pendientes de ratificación.
 
 Karen combina PCP y consulta de materiales. Elsi combina materiales y recepción con consulta comercial. Aldair combina preparación técnica y ejecución sobre sus asignaciones. Cesia registra requerimientos y cotiza, con consulta logística. Jhuliana representa contabilidad y administración financiera con el perfil reservado, sin acceso técnico. Las funciones observadas y los permisos exactos están en la [matriz de roles](roles-y-permisos.md).
@@ -48,4 +52,10 @@ Las seis cuentas nominativas de la [matriz](roles-y-permisos.md#cuentas-nominati
 
 Para un JSON DEMO existente, detener la aplicación y ejecutar los pasos de [migración local](../README.md#migración-de-cuentas-demo). La vista previa distingue altas y actualizaciones. La migración conserva IDs y contraseñas al actualizar roles de las cuentas nominativas reconocidas y respeta delegaciones gestionadas. Si solo hay actualizaciones, puede aplicarse sin definir otra contraseña. Una colisión de identidad o una expansión global con concesiones personalizadas no revisadas detiene la operación. La migración conserva sesiones, órdenes y asignaciones. Para dar de alta una orden se necesita una referencia aceptada con saldo.
 
-La aplicación usa JSON. El piloto PostgreSQL es independiente. El recorrido explicativo, las pantallas de muestra de Posventa y los adaptadores de prueba conservan datos sintéticos. Los planos de Planta corresponden al catálogo vigente. La revisión fija por operación, EMITE, Mastercam, concesiones productivas reales y el adaptador relacional quedan pendientes.
+La aplicación usa JSON. El piloto PostgreSQL es independiente. El recorrido explicativo, las pantallas de muestra de Posventa y los adaptadores de prueba conservan datos sintéticos. Planta muestra la revisión fijada si existe y usa el plano vigente para las operaciones anteriores sin revisión asociada. EMITE, Mastercam, concesiones productivas reales y el adaptador relacional quedan pendientes.
+
+## Handoff de Finanzas y preparación técnica
+
+Las rutas nuevas son `/finanzas/asistencia`, `/materiales/importaciones` y `/preparacion`. Las dos últimas usan los endpoints de Materiales y Producción bajo `/api/v1`. La preparación aprobada se muestra en Planta solamente al operario asignado. La importación agrega consumos con el mismo servicio de Materiales. Ambos flujos reutilizan la sesión, el ámbito de empresa y los repositorios JSON.
+
+Finanzas y asistencia son DEMO. Materiales procesa archivos reales en los dos formatos soportados con el esquema documentado. Las conexiones con el huellero, Mastercam, Drive y EMITE quedan pendientes de confirmar. Los estilos compartidos de tablas se ajustaron en `src/app/globals.css`.

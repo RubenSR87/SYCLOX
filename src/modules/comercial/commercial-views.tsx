@@ -1,3 +1,4 @@
+import { canOpenInternalPage } from '@/modules/identidad/workspace-access';
 import Link from 'next/link';
 import { ArrowLeft, FileCheck2, FileText, Plus, ReceiptText } from 'lucide-react';
 import {
@@ -40,30 +41,30 @@ function requestStatusMeta(estado: SolicitudResumen['estado']): { label: string;
   }
 }
 
-export function CommercialHome() {
+export function CommercialHome({ permisos }: { permisos: readonly string[] }) {
   return (
     <>
       <PageHeading title="Comercial" description="Organiza solicitudes, cotizaciones y revisiones.">
-        <ButtonLink href="/comercial/cotizaciones/nueva" variant="primary" icon={Plus}>
+        {canOpenInternalPage('/comercial/cotizaciones/nueva', permisos) && (<ButtonLink href="/comercial/cotizaciones/nueva" variant="primary" icon={Plus}>
           Nueva cotización
-        </ButtonLink>
+        </ButtonLink>)}
       </PageHeading>
       <div className="report-grid">
-        <Link className="module-card" href="/comercial/solicitudes">
+        {canOpenInternalPage('/comercial/solicitudes', permisos) && (<Link className="module-card" href="/comercial/solicitudes">
           <FileText size={21} />
           <h2>Solicitudes</h2>
           <p>Consulta requerimientos recibidos desde el portal.</p>
-        </Link>
-        <Link className="module-card" href="/comercial/cotizaciones">
+        </Link>)}
+        {canOpenInternalPage('/comercial/cotizaciones', permisos) && (<Link className="module-card" href="/comercial/cotizaciones">
           <ReceiptText size={21} />
           <h2>Cotizaciones</h2>
           <p>Prepara cálculos, supuestos y versiones de borrador.</p>
-        </Link>
-        <Link className="module-card" href="/comercial/aprobaciones">
+        </Link>)}
+        {canOpenInternalPage('/comercial/aprobaciones', permisos) && (<Link className="module-card" href="/comercial/aprobaciones">
           <FileCheck2 size={21} />
           <h2>Aprobaciones</h2>
           <p>Revisa decisiones y prepara la versión para publicación.</p>
-        </Link>
+        </Link>)}
       </div>
     </>
   );
@@ -72,9 +73,11 @@ export function CommercialHome() {
 export function QuoteList({
   items,
   estadoFilter,
+  canCreate,
 }: {
   items: CotizacionResumen[];
   estadoFilter: string;
+  canCreate: boolean;
 }) {
   return (
     <>
@@ -82,9 +85,9 @@ export function QuoteList({
         title="Cotizaciones"
         description="Consulta las propuestas internas y el estado de su versión vigente."
       >
-        <ButtonLink href="/comercial/cotizaciones/nueva" variant="primary" icon={Plus}>
+        {canCreate && (<ButtonLink href="/comercial/cotizaciones/nueva" variant="primary" icon={Plus}>
           Nueva cotización
-        </ButtonLink>
+        </ButtonLink>)}
       </PageHeading>
       <div className="stack">
         <Panel title="Filtrar por estado" icon={ReceiptText}>
@@ -268,7 +271,7 @@ export function RequestList({
   );
 }
 
-export function RequestDetail({ request }: { request: SolicitudComercialDetalle }) {
+export function RequestDetail({ request, canCreate }: { request: SolicitudComercialDetalle; canCreate: boolean }) {
   const st = requestStatusMeta(request.estado);
   return (
     <>
@@ -280,13 +283,13 @@ export function RequestDetail({ request }: { request: SolicitudComercialDetalle 
         <ButtonLink href="/comercial/solicitudes" icon={ArrowLeft}>
           Bandeja
         </ButtonLink>
-        <ButtonLink
+        {canCreate && (<ButtonLink
           href={'/comercial/cotizaciones/nueva?solicitud=' + request.id}
           variant="primary"
           icon={Plus}
         >
           Preparar cotización
-        </ButtonLink>
+        </ButtonLink>)}
       </PageHeading>
       <div className="stack">
         <Panel

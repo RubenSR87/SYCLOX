@@ -14,16 +14,16 @@ import {
 import type { OrdenListadoItem } from '@/modules/produccion/orders-service';
 import { NewInspectionFormClient, QualityDetailClient } from './quality-client';
 
-export function QualityList({ ordenes }: { ordenes: OrdenListadoItem[] }) {
+export function QualityList({ ordenes, canCreate }: { ordenes: OrdenListadoItem[]; canCreate: boolean }) {
   return (
     <>
       <PageHeading
         title="Control de calidad"
         description="Consulta inspecciones por lote, regularizaciones, liberaciones y trazabilidad."
       >
-        <ButtonLink href="/calidad/inspecciones/nueva" icon={Plus} variant="primary">
+        {canCreate && <ButtonLink href="/calidad/inspecciones/nueva" icon={Plus} variant="primary">
           Registrar inspección
-        </ButtonLink>
+        </ButtonLink>}
       </PageHeading>
       <Panel
         title="Órdenes en seguimiento de calidad"

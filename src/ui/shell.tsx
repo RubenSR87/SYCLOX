@@ -36,6 +36,7 @@ const internalLinks = [
   modulesLink,
   homeLink,
   { href: '/catalogo', label: 'Catálogo', short: 'Piezas', icon: Boxes },
+  { href: '/preparacion', label: 'Revisiones técnicas', icon: ClipboardList },
   { href: '/comercial', label: 'Comercial', short: 'Cotizar', icon: FileText },
   { href: '/produccion', label: 'Planeamiento', icon: Factory },
   plantLink,
@@ -44,6 +45,7 @@ const internalLinks = [
   materialsLink,
   { href: '/posventa', label: 'Posventa', icon: Wrench },
   { href: '/administracion', label: 'Administración', icon: ListChecks },
+  { href: '/finanzas', label: 'Finanzas', icon: FileText },
 ] as const;
 
 const portalLinks = [

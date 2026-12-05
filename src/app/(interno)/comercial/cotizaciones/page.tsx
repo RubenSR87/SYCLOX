@@ -22,5 +22,5 @@ export default async function QuotesPage({
     { estado: estadoFilter || undefined },
     pagination,
   );
-  return <QuoteList items={result.items} estadoFilter={estadoFilter} />;
+  return <QuoteList items={result.items} estadoFilter={estadoFilter} canCreate={actor.permisos.includes('cotizaciones.editar')} />;
 }

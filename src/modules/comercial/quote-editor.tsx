@@ -19,6 +19,7 @@ import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { LineaCostoEntrada, ResultadoCalculo, VersionCotizacionRecord } from '@/server/db/types';
 import { Callout, DataCells, PageHeading, Panel, Status, type Tone } from '@/ui/primitives';
+import { PdfDocumentsPanel } from './pdf-documents-panel';
 import type { CotizacionDetalle } from './quote-service';
 
 function formatMoney(value: string | null, moneda: string): string {
@@ -49,10 +50,14 @@ export function QuoteEditor({
   cotizacion,
   version,
   componente,
+  canEdit = true,
+  canSendReview = true,
 }: {
   cotizacion: CotizacionDetalle;
   version: VersionCotizacionRecord;
   componente: { numeroParte: string; nombre: string; foto: string } | null;
+  canEdit?: boolean;
+  canSendReview?: boolean;
 }) {
   const router = useRouter();
   const isHistoricalView = version.id !== cotizacion.versionActualId;
@@ -461,6 +466,7 @@ export function QuoteEditor({
                       onChange={(event) => setCantidad(event.target.value)}
                     />
                   </div>
+                {canEdit && (
                   <div className="field field--wide">
                     <button
                       type="button"
@@ -472,6 +478,7 @@ export function QuoteEditor({
                       {busy === 'calc' ? 'Calculando...' : 'Calcular en servidor'}
                     </button>
                   </div>
+                )}
                 </form>
               </div>
             </Panel>
@@ -503,7 +510,7 @@ export function QuoteEditor({
                   <strong>{formatMoney(calculo.importeTotal, calculo.moneda)}</strong>
                 </div>
 
-                {version.estado === 'borrador' && !isHistoricalView && (
+                {canSendReview && version.estado === 'borrador' && !isHistoricalView && (
                   <button
                     type="submit"
                     form="quote-form"
@@ -516,7 +523,7 @@ export function QuoteEditor({
                   </button>
                 )}
 
-                {!isHistoricalView && (
+                {canEdit && !isHistoricalView && (
                   <button
                     type="submit"
                     form="quote-form"
@@ -528,6 +535,12 @@ export function QuoteEditor({
                       ? 'Guardando nueva versión...'
                       : `Guardar como versión ${cotizacion.versiones[0] ? cotizacion.versiones[0].numero + 1 : version.numero + 1}`}
                   </button>
+                )}
+
+                {!canEdit && !canSendReview && (
+                  <p className="small muted">
+                    Modo consulta: tu perfil permite revisar cifras e historial comercial, sin editar versiones ni enviar a revisión.
+                  </p>
                 )}
 
                 {errorMessage && (
@@ -542,6 +555,15 @@ export function QuoteEditor({
                 )}
               </div>
             </Panel>
+
+            <PdfDocumentsPanel
+              mode="cotizacion"
+              resourceId={cotizacion.id}
+              versionId={version.id}
+              codigoReferencia={cotizacion.codigo}
+              empresaNombre={cotizacion.empresaNombre}
+              highlighted={version.estado === 'aprobada' || Boolean(cotizacion.versionPublicadaId)}
+            />
           </div>
         </div>
       </div>

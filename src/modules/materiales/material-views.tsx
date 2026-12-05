@@ -8,6 +8,7 @@ import {
   RowLink,
   Status,
 } from '@/ui/primitives';
+import { hasPermission } from '@/server/auth/guards';
 import { listarConsumos } from './materials-service';
 import type { Actor } from '@/server/auth/actor';
 import { MaterialsClient } from './materials-client';
@@ -62,8 +63,13 @@ export async function MaterialDetail({
   actor: Actor;
   materiales: { id: string; nombre: string }[];
 }) {
-  const result = await listarConsumos(actor, order.id, { pagina: 1, limite: 100 });
-  const data = { consumos: result.items, totales: result.meta.totales, ordenCerrada: result.meta.ordenCerrada };
+  const result = await listarConsumos(actor, order.id, { pagina: 1, limite: 20 });
+  const data = {
+    consumos: result.items,
+    totales: result.meta.totales,
+    ordenCerrada: result.meta.ordenCerrada,
+    total: result.meta.total,
+  };
 
   return (
     <>
@@ -75,14 +81,19 @@ export async function MaterialDetail({
         <ButtonLink href="/materiales" icon={ArrowLeft}>
           Materiales
         </ButtonLink>
-        <ButtonLink href={'/produccion/' + order.numeroOrden}>Ver orden</ButtonLink>
+        {hasPermission(actor, 'ordenes.leer') && (
+          <ButtonLink href={'/produccion/' + order.numeroOrden}>Ver orden</ButtonLink>
+        )}
       </PageHeading>
       <MaterialsClient
         ordenId={order.id}
         ordenCerrada={data.ordenCerrada}
         materiales={materiales}
         initialConsumos={data.consumos}
+        initialTotalConsumos={data.total}
         initialTotales={data.totales}
+        canCreate={hasPermission(actor, 'materiales.consumos.crear')}
+        canAdjust={hasPermission(actor, 'materiales.consumos.ajustar')}
       />
     </>
   );

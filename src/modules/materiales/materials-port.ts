@@ -34,11 +34,15 @@ export type MaterialsPortResult<T> =
   | { ok: false; status: number; code: string; detail: string };
 
 export interface MaterialsPort {
-  listarConsumos(ordenId: string): Promise<
+  listarConsumos(
+    ordenId: string,
+    options?: { pagina?: number; limite?: number },
+  ): Promise<
     MaterialsPortResult<{
       consumos: ConsumoVista[];
       totales: TotalConsumoVista[];
       ordenCerrada: boolean;
+      total?: number;
     }>
   >;
   registrarConsumo(
@@ -264,16 +268,21 @@ export function createSyntheticMaterialsPort(options?: {
 
 export function createHttpMaterialsPort(fallback?: MaterialsPort): MaterialsPort {
   return {
-    async listarConsumos(ordenId) {
-      const res = await fetch(`/api/v1/ordenes/${encodeURIComponent(ordenId)}/consumos`, {
-        cache: 'no-store',
-      });
+    async listarConsumos(ordenId, options) {
+      const params = new URLSearchParams();
+      if (options?.pagina) params.set('pagina', String(options.pagina));
+      if (options?.limite) params.set('limite', String(options.limite));
+      const qs = params.toString();
+      const res = await fetch(
+        `/api/v1/ordenes/${encodeURIComponent(ordenId)}/consumos${qs ? `?${qs}` : ''}`,
+        { cache: 'no-store' },
+      );
       if ((res.status === 404 || res.status === 405) && fallback) {
-        return fallback.listarConsumos(ordenId);
+        return fallback.listarConsumos(ordenId, options);
       }
       const body = (await res.json().catch(() => null)) as {
         data?: ConsumoVista[];
-        meta?: { totales?: TotalConsumoVista[]; ordenCerrada?: boolean };
+        meta?: { totales?: TotalConsumoVista[]; ordenCerrada?: boolean; total?: number };
         code?: string;
         detail?: string;
       } | null;
@@ -292,6 +301,7 @@ export function createHttpMaterialsPort(fallback?: MaterialsPort): MaterialsPort
           consumos: body.data,
           totales: body.meta?.totales ?? [],
           ordenCerrada: body.meta?.ordenCerrada ?? false,
+          total: body.meta?.total ?? body.data.length,
         },
       };
     },

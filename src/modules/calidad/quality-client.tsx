@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, Check, Plus, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, Check, FileUp, Plus, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Callout, DataCells, Status, type Tone } from '@/ui/primitives';
@@ -26,54 +26,112 @@ function resultTone(res: ResultadoInspeccion): { label: string; tone: Tone } {
 export function QualityDetailClient({
   ordenId,
   initialInspecciones,
+  initialTotalInspecciones,
   initialEventos,
   canTrace,
   canRelease,
   canRegularize,
+  canReadCertificate = true,
+  canUploadCertificate = false,
 }: {
   ordenId: string;
   numeroOrden: string;
   componenteId: string;
   numeroParte: string;
   initialInspecciones: InspeccionVista[];
+  initialTotalInspecciones?: number;
   initialEventos: EventoTrazabilidad[];
   canTrace: boolean;
   canRelease: boolean;
   canRegularize: boolean;
+  canReadCertificate?: boolean;
+  canUploadCertificate?: boolean;
 }) {
   const qualityPort = useMemo(() => createHttpQualityPort(), []);
 
   const [inspecciones, setInspecciones] = useState<InspeccionVista[]>(initialInspecciones);
+  const [totalInspecciones, setTotalInspecciones] = useState(
+    initialTotalInspecciones ?? initialInspecciones.length,
+  );
   const [eventos, setEventos] = useState<EventoTrazabilidad[]>(initialEventos);
   const [regTargetId, setRegTargetId] = useState<string | null>(null);
   const [regMotivo, setRegMotivo] = useState('');
   const [regResult, setRegResult] = useState<ResultadoInspeccion>('conforme');
+  const [certTargetId, setCertTargetId] = useState<string | null>(null);
+  const [certFiles, setCertFiles] = useState<Record<string, File | null>>({});
   const [libQty, setLibQty] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const reloadQualityState = useCallback(async () => {
+    const limite = Math.max(20, inspecciones.length);
     const [inspRes, trazRes] = await Promise.all([
-      qualityPort.listarInspecciones({ ordenId }),
+      qualityPort.listarInspecciones({ ordenId, pagina: 1, limite }),
       canTrace ? qualityPort.consultarTrazabilidad({ ordenId }) : null,
     ]);
-    if (inspRes.ok) setInspecciones(inspRes.data);
+    if (inspRes.ok) {
+      setInspecciones(inspRes.data);
+      setTotalInspecciones(inspRes.meta?.total ?? inspRes.data.length);
+    }
     if (trazRes?.ok) setEventos(trazRes.data);
-  }, [canTrace, ordenId, qualityPort]);
+  }, [canTrace, inspecciones.length, ordenId, qualityPort]);
 
   useEffect(() => {
     let active = true;
     void Promise.all([
-      qualityPort.listarInspecciones({ ordenId }),
+      qualityPort.listarInspecciones({ ordenId, pagina: 1, limite: 20 }),
       canTrace ? qualityPort.consultarTrazabilidad({ ordenId }) : null,
     ]).then(([inspRes, trazRes]) => {
       if (!active) return;
-      if (inspRes.ok) setInspecciones(inspRes.data);
+      if (inspRes.ok) {
+        setInspecciones(inspRes.data);
+        setTotalInspecciones(inspRes.meta?.total ?? inspRes.data.length);
+      }
       if (trazRes?.ok) setEventos(trazRes.data);
     }).catch(() => undefined);
     return () => { active = false; };
   }, [canTrace, ordenId, qualityPort]);
+
+  async function handleLoadMoreInspections() {
+    setBusy(true);
+    setErrorMessage(null);
+    const nextLimite = inspecciones.length + 20;
+    const res = await qualityPort.listarInspecciones({ ordenId, pagina: 1, limite: nextLimite });
+    setBusy(false);
+    if (!res.ok) {
+      setErrorMessage(res.detail);
+      return;
+    }
+    setInspecciones(res.data);
+    setTotalInspecciones(res.meta?.total ?? res.data.length);
+  }
+
+  async function handleUploadCertificate(insp: InspeccionVista) {
+    const file = certFiles[insp.id];
+    if (!file) {
+      setErrorMessage('Selecciona un archivo PDF, PNG o JPEG para vincular el certificado.');
+      return;
+    }
+    setBusy(true);
+    setErrorMessage(null);
+    setFeedback(null);
+    const res = await qualityPort.vincularCertificado(insp.id, {
+      archivo: file,
+      versionEsperada: insp.version,
+    });
+    setBusy(false);
+    if (!res.ok) {
+      setErrorMessage(res.detail);
+      return;
+    }
+    setCertTargetId(null);
+    setCertFiles((prev) => ({ ...prev, [insp.id]: null }));
+    setFeedback(
+      `Certificado "${res.data.certificado?.nombre ?? file.name}" vinculado al lote ${insp.loteCodigo ?? insp.id}.`,
+    );
+    await reloadQualityState();
+  }
 
   async function handleRegularize(insp: InspeccionVista) {
     setBusy(true);
@@ -151,11 +209,17 @@ export function QualityDetailClient({
           <div className="panel-heading">
             <h2>
               <ShieldCheck size={17} aria-hidden="true" />
-              Inspecciones y liberaciones por lote ({inspecciones.length})
+              Inspecciones y liberaciones por lote ({inspecciones.length} / {totalInspecciones})
             </h2>
           </div>
-          <ul className="records">
-            {inspecciones.map((insp) => {
+          {inspecciones.length === 0 ? (
+            <div className="panel-body muted small">
+              Aún no se registraron inspecciones de lote para esta orden. Cierra la última operación de producción para habilitar inspecciones.
+            </div>
+          ) : (
+            <>
+              <ul className="records">
+                {inspecciones.map((insp) => {
               const effBadge = resultTone(insp.resultadoEfectivo);
               const origBadge = resultTone(insp.resultado);
               const pendingRelease = Math.max(
@@ -182,13 +246,42 @@ export function QualityDetailClient({
                     items={[
                       {
                         label: 'Certificado',
-                        value: insp.certificadoEstado === 'disponible' ? 'Disponible' : 'Pendiente',
+                        value:
+                          insp.certificadoEstado === 'disponible' &&
+                          insp.certificado &&
+                          canReadCertificate ? (
+                            <a
+                              className="text-link"
+                              href={`/api/v1/archivos/${encodeURIComponent(insp.certificado.id)}`}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              {insp.certificado.nombre}
+                            </a>
+                          ) : insp.certificadoEstado === 'disponible' ? (
+                            'Disponible'
+                          ) : (
+                            'Pendiente'
+                          ),
                       },
                       { label: 'Liberadas', value: `${insp.liberadoTotal} uds.` },
                       { label: 'Pend. liberar', value: `${pendingRelease} uds.` },
                     ]}
                   />
                   <div className="actions">
+                    {canUploadCertificate && (
+                      <button
+                        type="button"
+                        className="button button--secondary"
+                        disabled={busy}
+                        onClick={() =>
+                          setCertTargetId(certTargetId === insp.id ? null : insp.id)
+                        }
+                      >
+                        <FileUp size={15} aria-hidden="true" />
+                        {insp.certificado ? 'Reemplazar certificado' : 'Adjuntar certificado'}
+                      </button>
+                    )}
                     {canRegularize && insp.resultadoEfectivo !== 'conforme' && (
                       <button
                         type="button"
@@ -225,6 +318,37 @@ export function QualityDetailClient({
                       </div>
                     )}
                   </div>
+                  {canUploadCertificate && certTargetId === insp.id && (
+                    <div className="form-grid" style={{ width: '100%' }}>
+                      <div className="field field--wide">
+                        <label htmlFor={`cert-file-${insp.id}`}>
+                          Archivo de certificado (PDF, PNG o JPEG)
+                        </label>
+                        <input
+                          id={`cert-file-${insp.id}`}
+                          type="file"
+                          accept="application/pdf,.pdf,image/png,image/jpeg"
+                          onChange={(e) =>
+                            setCertFiles((prev) => ({
+                              ...prev,
+                              [insp.id]: e.target.files?.[0] ?? null,
+                            }))
+                          }
+                        />
+                      </div>
+                      <div className="actions field--wide">
+                        <button
+                          type="button"
+                          className="button button--primary"
+                          disabled={busy || !certFiles[insp.id]}
+                          onClick={() => void handleUploadCertificate(insp)}
+                        >
+                          <FileUp size={15} aria-hidden="true" />
+                          Subir certificado
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   {canRegularize && regTargetId === insp.id && (
                     <div className="form-grid" style={{ width: '100%' }}>
                       <div className="field">
@@ -264,6 +388,20 @@ export function QualityDetailClient({
               );
             })}
           </ul>
+          {totalInspecciones > inspecciones.length && (
+            <div className="panel-body">
+              <button
+                type="button"
+                className="button button--secondary"
+                disabled={busy}
+                onClick={() => void handleLoadMoreInspections()}
+              >
+                Cargar más inspecciones ({totalInspecciones - inspecciones.length} restantes)
+              </button>
+            </div>
+          )}
+            </>
+          )}
         </div>
 
         <div className="panel">
@@ -271,22 +409,32 @@ export function QualityDetailClient({
             <h2>Trazabilidad ({eventos.length})</h2>
           </div>
           <div className="panel-body">
-            <ol className="timeline">
-              {eventos.map((ev) => (
-                <li key={ev.id}>
-                  <span className="timeline-icon">
-                    <Check size={16} aria-hidden="true" />
-                  </span>
-                  <div className="timeline-head">
-                    <strong>{ev.referencia}</strong>
-                    <time dateTime={ev.ocurridoEn}>{ev.ocurridoEn.slice(0, 10)}</time>
-                  </div>
-                  <p className="small muted">
-                    {ev.tipo} {ev.estado ? `· ${ev.estado}` : ''}
-                  </p>
-                </li>
-              ))}
-            </ol>
+            {!canTrace ? (
+              <p className="muted small">
+                Tu perfil no incluye lectura de cronología transversal de trazabilidad.
+              </p>
+            ) : eventos.length === 0 ? (
+              <p className="muted small">
+                Aún no existen eventos de trazabilidad registrados en esta orden.
+              </p>
+            ) : (
+              <ol className="timeline">
+                {eventos.map((ev) => (
+                  <li key={ev.id}>
+                    <span className="timeline-icon">
+                      <Check size={16} aria-hidden="true" />
+                    </span>
+                    <div className="timeline-head">
+                      <strong>{ev.referencia}</strong>
+                      <time dateTime={ev.ocurridoEn}>{ev.ocurridoEn.slice(0, 10)}</time>
+                    </div>
+                    <p className="small muted">
+                      {ev.tipo} {ev.estado ? `· ${ev.estado}` : ''}
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            )}
           </div>
         </div>
       </div>

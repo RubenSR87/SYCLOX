@@ -15,17 +15,26 @@ export function MaterialsClient({
   ordenCerrada,
   materiales,
   initialConsumos,
+  initialTotalConsumos,
   initialTotales,
+  canCreate = true,
+  canAdjust = true,
 }: {
   ordenId: string;
   ordenCerrada: boolean;
   materiales: { id: string; nombre: string }[];
   initialConsumos: ConsumoVista[];
+  initialTotalConsumos?: number;
   initialTotales: TotalConsumoVista[];
+  canCreate?: boolean;
+  canAdjust?: boolean;
 }) {
   const port = useMemo(() => createHttpMaterialsPort(), []);
 
   const [consumos, setConsumos] = useState<ConsumoVista[]>(initialConsumos);
+  const [totalConsumos, setTotalConsumos] = useState(
+    initialTotalConsumos ?? initialConsumos.length,
+  );
   const [totales, setTotales] = useState<TotalConsumoVista[]>(initialTotales);
   const [materialId, setMaterialId] = useState(materiales[0]?.id ?? 'mat-bronce-660');
   const [unidad, setUnidad] = useState<'kg' | 'm' | 'unidad'>('kg');
@@ -41,10 +50,12 @@ export function MaterialsClient({
   const [feedback, setFeedback] = useState<string | null>(null);
   const idemRef = useRef<string | null>(null);
 
-  async function reload() {
-    const res = await port.listarConsumos(ordenId);
+  async function reload(nextLimite?: number) {
+    const limite = nextLimite ?? Math.max(20, consumos.length);
+    const res = await port.listarConsumos(ordenId, { pagina: 1, limite });
     if (res.ok) {
       setConsumos(res.data.consumos);
+      setTotalConsumos(res.data.total ?? res.data.consumos.length);
       setTotales(res.data.totales);
     }
   }
@@ -146,10 +157,16 @@ export function MaterialsClient({
 
           <div className="panel">
             <div className="panel-heading">
-              <h2>Movimientos registrados ({consumos.length})</h2>
+              <h2>Movimientos registrados ({consumos.length} / {totalConsumos})</h2>
             </div>
-            <ul className="records">
-              {consumos.map((c) => (
+            {consumos.length === 0 ? (
+              <div className="panel-body muted small">
+                Aún no se han registrado consumos de material en esta orden.
+              </div>
+            ) : (
+              <>
+                <ul className="records">
+                  {consumos.map((c) => (
                 <li key={c.id} style={{ display: 'grid', gap: '8px' }}>
                   <div
                     style={{
@@ -171,7 +188,7 @@ export function MaterialsClient({
                       <Status tone="accent">
                         {c.cantidadEfectiva} {c.unidad}
                       </Status>
-                      {!ordenCerrada && (
+                      {canAdjust && !ordenCerrada && (
                         <button
                           type="button"
                           className="button button--quiet"
@@ -185,7 +202,7 @@ export function MaterialsClient({
                       )}
                     </div>
                   </div>
-                  {adjustId === c.id && (
+                  {canAdjust && adjustId === c.id && (
                     <div className="form-grid" style={{ width: '100%' }}>
                       <div className="field">
                         <label htmlFor={`adj-c-${c.id}`}>Cantidad efectiva (0 anula)</label>
@@ -221,7 +238,21 @@ export function MaterialsClient({
                   )}
                 </li>
               ))}
-            </ul>
+                </ul>
+                {totalConsumos > consumos.length && (
+                  <div className="panel-body">
+                    <button
+                      type="button"
+                      className="button button--secondary"
+                      disabled={busy}
+                      onClick={() => void reload(consumos.length + 20)}
+                    >
+                      Cargar más consumos ({totalConsumos - consumos.length} restantes)
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
           </div>
         </div>
 
@@ -233,6 +264,11 @@ export function MaterialsClient({
             </h2>
           </div>
           <div className="panel-body">
+            {!canCreate ? (
+              <p className="muted small">
+                Tu perfil tiene acceso en modo consulta para consumos de materiales. No incluye registro ni ajustes de consumo.
+              </p>
+            ) : (
             <form
               className="stack"
               method="post"
@@ -308,6 +344,7 @@ export function MaterialsClient({
                 </button>
               </div>
             </form>
+            )}
           </div>
         </div>
       </div>

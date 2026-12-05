@@ -24,5 +24,12 @@ export default async function OrderPage({
     throw error;
   }
 
-  return <OrderView order={order} canEdit={hasPermission(actor, 'ordenes.editar')} canSchedule={hasPermission(actor, 'produccion.programar')} />;
+  return (
+    <OrderView
+      order={order}
+      permisos={actor.permisos}
+      canEdit={hasPermission(actor, 'ordenes.editar')}
+      canSchedule={hasPermission(actor, 'produccion.programar')}
+    />
+  );
 }

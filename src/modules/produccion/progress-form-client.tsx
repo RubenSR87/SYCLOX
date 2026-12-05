@@ -41,6 +41,8 @@ export function ProgressFormClient({
   maquinas,
   avances,
   canAdjust,
+  canCreateEvents = true,
+  canCreateProgress = true,
   initialOperacionId,
   actorId,
 }: {
@@ -57,6 +59,8 @@ export function ProgressFormClient({
   maquinas: { id: string; nombre: string }[];
   avances: AvanceVista[];
   canAdjust: boolean;
+  canCreateEvents?: boolean;
+  canCreateProgress?: boolean;
   initialOperacionId?: string;
   actorId?: string;
 }) {
@@ -258,44 +262,50 @@ export function ProgressFormClient({
                 Cronómetro: {formatElapsedClock(liveSeconds)} ({effectiveMin} min efectivos)
               </strong>
             </div>
-            <div className="actions">
-              <button
-                type="button"
-                className="button button--primary"
-                disabled={submitting || !operacionId || clockState !== 'pendiente'}
-                onClick={() => void handleClockEvent('inicio')}
-              >
-                <Play size={16} aria-hidden="true" />
-                Iniciar
-              </button>
-              <button
-                type="button"
-                className="button button--secondary"
-                disabled={submitting || !operacionId || clockState !== 'en_curso'}
-                onClick={() => void handleClockEvent('pausa')}
-              >
-                <Pause size={16} aria-hidden="true" />
-                Pausar
-              </button>
-              <button
-                type="button"
-                className="button button--secondary"
-                disabled={submitting || !operacionId || clockState !== 'pausada'}
-                onClick={() => void handleClockEvent('reanudacion')}
-              >
-                <Play size={16} aria-hidden="true" />
-                Reanudar
-              </button>
-              <button
-                type="button"
-                className="button button--dark"
-                disabled={submitting || !operacionId || clockState !== 'en_curso'}
-                onClick={() => void handleClockEvent('finalizacion')}
-              >
-                <SquareCheck size={16} aria-hidden="true" />
-                Finalizar
-              </button>
-            </div>
+            {canCreateEvents && !isAssignedToAnotherOperator ? (
+              <div className="actions">
+                <button
+                  type="button"
+                  className="button button--primary"
+                  disabled={submitting || !operacionId || clockState !== 'pendiente'}
+                  onClick={() => void handleClockEvent('inicio')}
+                >
+                  <Play size={16} aria-hidden="true" />
+                  Iniciar
+                </button>
+                <button
+                  type="button"
+                  className="button button--secondary"
+                  disabled={submitting || !operacionId || clockState !== 'en_curso'}
+                  onClick={() => void handleClockEvent('pausa')}
+                >
+                  <Pause size={16} aria-hidden="true" />
+                  Pausar
+                </button>
+                <button
+                  type="button"
+                  className="button button--secondary"
+                  disabled={submitting || !operacionId || clockState !== 'pausada'}
+                  onClick={() => void handleClockEvent('reanudacion')}
+                >
+                  <Play size={16} aria-hidden="true" />
+                  Reanudar
+                </button>
+                <button
+                  type="button"
+                  className="button button--dark"
+                  disabled={submitting || !operacionId || clockState !== 'en_curso'}
+                  onClick={() => void handleClockEvent('finalizacion')}
+                >
+                  <SquareCheck size={16} aria-hidden="true" />
+                  Finalizar
+                </button>
+              </div>
+            ) : (
+              <p className="small muted">
+                Modo supervisión / consulta: solo el operario titular asignado puede accionar eventos del reloj.
+              </p>
+            )}
             {clockError && (
               <p className="access-error" role="alert">
                 {clockError}
@@ -402,12 +412,20 @@ export function ProgressFormClient({
                     {successMessage}
                   </p>
                 )}
-                <div className="actions">
-                  <button type="submit" className="button button--primary" disabled={submitting}>
-                    <Factory size={17} aria-hidden="true" />
-                    {submitting ? 'Registrando...' : 'Registrar piezas'}
-                  </button>
-                </div>
+                {canCreateProgress && !isAssignedToAnotherOperator ? (
+                  <>
+                    <div className="actions">
+                      <button type="submit" className="button button--primary" disabled={submitting}>
+                        <Factory size={17} aria-hidden="true" />
+                        {submitting ? 'Registrando...' : 'Registrar piezas'}
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <p className="muted small">
+                    El registro de nuevas piezas solo está habilitado para el operario asignado. Puedes seleccionar operaciones arriba para consultar su saldo y cronómetro.
+                  </p>
+                )}
               </form>
             )}
           </div>

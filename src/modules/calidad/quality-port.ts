@@ -50,7 +50,12 @@ export interface LiberacionVista {
 }
 
 export type PortResult<T> =
-  | { ok: true; status: number; data: T }
+  | {
+      ok: true;
+      status: number;
+      data: T;
+      meta?: { total: number; pagina: number; limite: number };
+    }
   | { ok: false; status: number; code: string; detail: string };
 
 export interface QualityPort {
@@ -58,7 +63,13 @@ export interface QualityPort {
     ordenId?: string;
     componenteId?: string;
     resultado?: ResultadoInspeccion | '';
+    pagina?: number;
+    limite?: number;
   }): Promise<PortResult<InspeccionVista[]>>;
+  vincularCertificado(
+    inspeccionId: string,
+    input: { archivo: File; versionEsperada: number },
+  ): Promise<PortResult<InspeccionVista>>;
   crearInspeccion(
     input: {
       ordenId?: string;
@@ -116,10 +127,14 @@ export interface ResumenRecepcionesOrden {
   versionOrden: number;
   lotes: LoteRecepcionResumen[];
   recepciones: RecepcionVista[];
+  totalRecepciones?: number;
 }
 
 export interface ReceptionPort {
-  listarRecepciones(ordenId: string): Promise<PortResult<ResumenRecepcionesOrden>>;
+  listarRecepciones(
+    ordenId: string,
+    options?: { pagina?: number; limite?: number },
+  ): Promise<PortResult<ResumenRecepcionesOrden>>;
   registrarRecepcion(
     ordenId: string,
     input: {
@@ -279,7 +294,41 @@ export function createSyntheticQualityAndReceptionPorts(options?: {
         if (filters?.resultado && insp.resultadoEfectivo !== filters.resultado) return false;
         return true;
       });
-      return { ok: true, status: 200, data: filtered.map((i) => ({ ...i })) };
+      return {
+        ok: true,
+        status: 200,
+        data: filtered.map((i) => ({ ...i })),
+        meta: { total: filtered.length, pagina: filters?.pagina ?? 1, limite: filters?.limite ?? 50 },
+      };
+    },
+
+    async vincularCertificado(inspeccionId, input) {
+      const insp = inspecciones.find((i) => i.id === inspeccionId);
+      if (!insp) {
+        return {
+          ok: false,
+          status: 404,
+          code: 'RECURSO_NO_DISPONIBLE',
+          detail: 'Inspección no encontrada.',
+        };
+      }
+      if (input.versionEsperada !== insp.version) {
+        return {
+          ok: false,
+          status: 409,
+          code: 'VERSION_DESACTUALIZADA',
+          detail: 'La inspección cambió de versión. Recarga antes de adjuntar el certificado.',
+        };
+      }
+      insp.version += 1;
+      insp.certificadoEstado = 'disponible';
+      insp.certificado = {
+        id: `arq-cert-${insp.id}`,
+        nombre: input.archivo.name || 'certificado.pdf',
+        tipoMime: input.archivo.type || 'application/pdf',
+        bytes: input.archivo.size,
+      };
+      return { ok: true, status: 200, data: { ...insp } };
     },
 
     async crearInspeccion(input) {
@@ -496,6 +545,7 @@ export function createSyntheticQualityAndReceptionPorts(options?: {
           versionOrden,
           lotes,
           recepciones: [...recepciones],
+          totalRecepciones: recepciones.length,
         },
       };
     },
@@ -625,6 +675,8 @@ export function createHttpQualityPort(fallback?: QualityPort): QualityPort {
       if (filters?.ordenId) params.set('ordenId', filters.ordenId);
       if (filters?.componenteId) params.set('componenteId', filters.componenteId);
       if (filters?.resultado) params.set('resultado', filters.resultado);
+      if (filters?.pagina) params.set('pagina', String(filters.pagina));
+      if (filters?.limite) params.set('limite', String(filters.limite));
       const res = await fetch(`/api/v1/calidad/inspecciones?${params.toString()}`, {
         cache: 'no-store',
       });
@@ -633,6 +685,7 @@ export function createHttpQualityPort(fallback?: QualityPort): QualityPort {
       }
       const body = (await res.json().catch(() => null)) as {
         data?: InspeccionVista[];
+        meta?: { total?: number; pagina?: number; limite?: number };
         code?: string;
         detail?: string;
       } | null;
@@ -642,6 +695,45 @@ export function createHttpQualityPort(fallback?: QualityPort): QualityPort {
           status: res.status,
           code: body?.code ?? 'ERROR',
           detail: body?.detail ?? 'Error al listar inspecciones.',
+        };
+      }
+      return {
+        ok: true,
+        status: res.status,
+        data: body.data,
+        meta: {
+          total: body.meta?.total ?? body.data.length,
+          pagina: body.meta?.pagina ?? filters?.pagina ?? 1,
+          limite: body.meta?.limite ?? filters?.limite ?? 20,
+        },
+      };
+    },
+
+    async vincularCertificado(inspeccionId, input) {
+      const form = new FormData();
+      form.set('versionEsperada', String(input.versionEsperada));
+      form.set('archivo', input.archivo);
+      const res = await fetch(
+        `/api/v1/calidad/inspecciones/${encodeURIComponent(inspeccionId)}/certificado`,
+        {
+          method: 'PUT',
+          body: form,
+        },
+      );
+      if ((res.status === 404 || res.status === 405) && fallback) {
+        return fallback.vincularCertificado(inspeccionId, input);
+      }
+      const body = (await res.json().catch(() => null)) as {
+        data?: InspeccionVista;
+        code?: string;
+        detail?: string;
+      } | null;
+      if (!res.ok || !body?.data) {
+        return {
+          ok: false,
+          status: res.status,
+          code: body?.code ?? 'ERROR',
+          detail: body?.detail ?? 'No se pudo adjuntar el certificado.',
         };
       }
       return { ok: true, status: res.status, data: body.data };
@@ -765,16 +857,21 @@ export function createHttpQualityPort(fallback?: QualityPort): QualityPort {
 
 export function createHttpReceptionPort(fallback?: ReceptionPort): ReceptionPort {
   return {
-    async listarRecepciones(ordenId) {
-      const res = await fetch(`/api/v1/ordenes/${encodeURIComponent(ordenId)}/recepciones`, {
-        cache: 'no-store',
-      });
+    async listarRecepciones(ordenId, options) {
+      const params = new URLSearchParams();
+      if (options?.pagina) params.set('pagina', String(options.pagina));
+      if (options?.limite) params.set('limite', String(options.limite));
+      const qs = params.toString();
+      const res = await fetch(
+        `/api/v1/ordenes/${encodeURIComponent(ordenId)}/recepciones${qs ? `?${qs}` : ''}`,
+        { cache: 'no-store' },
+      );
       if ((res.status === 404 || res.status === 405) && fallback) {
-        return fallback.listarRecepciones(ordenId);
+        return fallback.listarRecepciones(ordenId, options);
       }
       const body = (await res.json().catch(() => null)) as {
         data?: RecepcionVista[];
-        meta?: { lotes?: LoteRecepcionResumen[]; versionOrden?: number };
+        meta?: { lotes?: LoteRecepcionResumen[]; versionOrden?: number; total?: number };
         code?: string;
         detail?: string;
       } | null;
@@ -794,6 +891,7 @@ export function createHttpReceptionPort(fallback?: ReceptionPort): ReceptionPort
           versionOrden: body.meta?.versionOrden ?? 1,
           lotes: body.meta?.lotes ?? [],
           recepciones: body.data,
+          totalRecepciones: body.meta?.total ?? body.data.length,
         },
       };
     },

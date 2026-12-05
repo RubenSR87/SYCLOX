@@ -601,12 +601,27 @@ async function runBrowserRouteChecks() {
     const qaOrderHtml = await (await admin.fetch('/calidad/OP-1054')).text();
     assert.ok(qaOrderHtml.includes('L-MVP-50'));
 
+    // Certificado de calidad desde demo.calidad (PUT + descarga privada)
+    const certForm = new FormData();
+    certForm.set('versionEsperada', '1');
+    certForm.set('archivo', new File(['%PDF-1.7\n'], 'cert-mvp.pdf', { type: 'application/pdf' }));
+    const certRes = await quality.fetch(
+      `/api/v1/calidad/inspecciones/${inspRes.body.data.id}/certificado`,
+      { method: 'PUT', body: certForm },
+    );
+    assert.equal(certRes.status, 200);
+    const certBody = await certRes.json();
+    assert.equal(certBody.data.certificadoEstado, 'disponible');
+    const certDownload = await quality.fetch(`/api/v1/archivos/${certBody.data.certificado.id}`);
+    assert.equal(certDownload.status, 200);
+    assert.equal(certDownload.headers.get('cache-control'), 'private, no-store');
+
     const libRes = await admin.json(
       `/api/v1/calidad/inspecciones/${inspRes.body.data.id}/liberaciones`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
-        body: JSON.stringify({ cantidad: 50, versionEsperada: 1 }),
+        body: JSON.stringify({ cantidad: 50, versionEsperada: certBody.data.version }),
       },
     );
     assert.equal(libRes.response.status, 201);
@@ -633,7 +648,74 @@ async function runBrowserRouteChecks() {
     const recDemoHtml = await (await admin.fetch('/produccion/recorrido')).text();
     assert.ok(recDemoHtml.includes('PED-DEMO-A1'));
 
-    console.log('✓ Rutas SSR, aislamiento por URL directa, /modulos, HU19 y Fases 5-7 verificados');
+    // Handoff RBAC: Planta excluido de Planeamiento/Calidad; Dirección y Logística con acciones acotadas
+    assert.equal((await operario.fetch('/produccion')).status, 403);
+    assert.equal((await operario.fetch('/calidad')).status, 403);
+    const direccion = new CookieClient();
+    const direccionLogin = await direccion.json('/api/auth/sign-in/email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'demo.direccion@hanex.example', password: demoPassword }),
+    });
+    assert.equal(direccionLogin.response.status, 200);
+    assert.equal((await direccion.fetch('/inicio')).status, 200);
+    const dirOrderHtml = await (await direccion.fetch('/produccion/OP-1054')).text();
+    assert.ok(!dirOrderHtml.includes('/editar'));
+    assert.ok(!dirOrderHtml.includes('/calidad/OP-1054'));
+
+    const materiales = new CookieClient();
+    const matLogin = await materiales.json('/api/auth/sign-in/email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'demo.materiales_logistica@hanex.example',
+        password: demoPassword,
+      }),
+    });
+    assert.equal(matLogin.response.status, 200);
+    const matHtml = await (await materiales.fetch('/materiales/OP-1054')).text();
+    assert.ok(!matHtml.includes('Ver orden'));
+    const recPageHtml = await (await materiales.fetch('/produccion/OP-1054/recepcion')).text();
+    assert.ok(recPageHtml.includes('Guía de Remisión (PDF)'));
+    assert.ok(!recPageHtml.includes('Ver calidad'));
+
+    // PDFs HANEX: Boleta/Cotización y Guía de Remisión + aislamiento por empresa/ámbito
+    for (const docPath of [
+      '/api/v1/cotizaciones/cot-demo-a1/documentos/comprobante?tipo=boleta',
+      '/api/v1/cotizaciones/cot-demo-a1/documentos/remision',
+      '/api/v1/ordenes/ord-1054/documentos/remision',
+    ]) {
+      const pdfRes = await admin.fetch(docPath);
+      assert.equal(pdfRes.status, 200, `Expected 200 for ${docPath}`);
+      assert.equal(pdfRes.headers.get('content-type'), 'application/pdf');
+      assert.equal(pdfRes.headers.get('cache-control'), 'private, no-store');
+      const bytes = Buffer.from(await pdfRes.arrayBuffer());
+      const ascii = bytes.toString('latin1');
+      assert.ok(ascii.startsWith('%PDF-1.4'), `PDF header missing on ${docPath}`);
+      assert.ok(ascii.includes('HANEX S.A.C.'), `HANEX header missing on ${docPath}`);
+      assert.ok(ascii.trimEnd().endsWith('%%EOF'), `PDF EOF missing on ${docPath}`);
+    }
+
+    const portalQuoteHtml = await (await clientUser.fetch('/portal/cotizaciones/cot-demo-a1')).text();
+    assert.ok(portalQuoteHtml.includes('/api/v1/cotizaciones/cot-demo-a1/documentos/comprobante?tipo=boleta'));
+    const clientBoleta = await clientUser.fetch(
+      '/api/v1/cotizaciones/cot-demo-a1/documentos/comprobante?tipo=boleta',
+    );
+    assert.equal(clientBoleta.status, 200);
+    assert.equal(
+      (await clientUser.fetch('/api/v1/cotizaciones/cot-2026-0440/documentos/comprobante')).status,
+      404,
+    );
+    assert.equal(
+      (await clientUser.fetch('/api/v1/cotizaciones/cot-demo-a1/documentos/remision')).status,
+      403,
+    );
+    assert.equal(
+      (await clientUser.fetch('/api/v1/ordenes/ord-1054/documentos/remision')).status,
+      403,
+    );
+
+    console.log('✓ Rutas SSR, aislamiento por URL directa, /modulos, HU19, certificados, PDFs y Fases 5-7 verificados');
   } finally {
     server.kill();
     await new Promise((resolve) => {

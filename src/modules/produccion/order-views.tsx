@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import type { PermisoCodigo } from '@/server/db/types';
 import {
   ArrowLeft,
   CalendarDays,
@@ -54,11 +55,28 @@ export function OrderForm({
   );
 }
 
-export function OrderView({ order, canEdit, canSchedule }: { order: OrdenListadoItem; canEdit: boolean; canSchedule: boolean }) {
+export function OrderView({
+  order,
+  canEdit,
+  canSchedule,
+  permisos = [],
+}: {
+  order: OrdenListadoItem;
+  canEdit: boolean;
+  canSchedule: boolean;
+  permisos?: readonly PermisoCodigo[];
+}) {
   const url = '/produccion/' + order.numeroOrden;
   const st = estadoOrdenLabel(order.estado);
   const percent =
     order.cantidad > 0 ? Math.round((order.completadas / order.cantidad) * 100) : 0;
+  const hasPerm = (p: PermisoCodigo) => permisos.includes(p);
+  const canReadCatalog = hasPerm('catalogo.leer');
+  const canReadSchedule = hasPerm('produccion.programacion.leer');
+  const canReadProgress = hasPerm('produccion.avances.leer');
+  const canReadQuality = hasPerm('calidad.inspecciones.leer');
+  const canReadReceptions = hasPerm('produccion.recepciones.leer');
+  const canReadMaterials = hasPerm('materiales.consumos.leer');
 
   return (
     <>
@@ -75,9 +93,11 @@ export function OrderView({ order, canEdit, canSchedule }: { order: OrdenListado
             Editar orden
           </ButtonLink>
         )}
-        <ButtonLink href={url + '/programacion'} icon={CalendarDays} variant="primary">
-          {canSchedule ? 'Programar operaciones' : 'Consultar programación'}
-        </ButtonLink>
+        {canReadSchedule && (
+          <ButtonLink href={url + '/programacion'} icon={CalendarDays} variant="primary">
+            {canSchedule ? 'Programar operaciones' : 'Consultar programación'}
+          </ButtonLink>
+        )}
       </PageHeading>
       <div className="columns">
         <Panel
@@ -95,10 +115,12 @@ export function OrderView({ order, canEdit, canSchedule }: { order: OrdenListado
                 { label: 'Prioridad', value: order.prioridad === 'alta' ? 'Alta' : 'Normal' },
                 {
                   label: 'Componente',
-                  value: (
+                  value: canReadCatalog ? (
                     <Link className="text-link" href={'/catalogo/' + order.numeroParte}>
                       {order.numeroParte}
                     </Link>
+                  ) : (
+                    order.numeroParte
                   ),
                 },
               ]}
@@ -108,25 +130,33 @@ export function OrderView({ order, canEdit, canSchedule }: { order: OrdenListado
         </Panel>
         <Panel title="Registros asociados" icon={ClipboardList}>
           <ul className="records">
+            {canReadProgress && (
+              <li>
+                <strong>Avances y cronómetro de planta</strong>
+                <RowLink href={url + '/avances'} label="Ver avances de producción" />
+              </li>
+            )}
+            {canReadQuality && (
+              <li>
+                <strong>Inspecciones y liberación de calidad</strong>
+                <RowLink href={'/calidad/' + order.numeroOrden} label="Ver inspecciones" />
+              </li>
+            )}
+            {canReadReceptions && (
+              <li>
+                <strong>Recepción interna (HU17)</strong>
+                <RowLink href={url + '/recepcion'} label="Registrar o consultar recepciones" />
+              </li>
+            )}
+            {canReadMaterials && (
+              <li>
+                <strong>Consumos de materiales</strong>
+                <RowLink href={'/materiales/' + order.numeroOrden} label="Ver consumos" />
+              </li>
+            )}
             <li>
-              <strong>Avances y cronómetro de planta</strong>
-              <RowLink href={url + '/avances'} label="Ver avances de producción" />
-            </li>
-            <li>
-              <strong>Inspecciones y liberación de calidad</strong>
-              <RowLink href={'/calidad/' + order.numeroOrden} label="Ver inspecciones" />
-            </li>
-            <li>
-              <strong>Recepción interna (HU17)</strong>
-              <RowLink href={url + '/recepcion'} label="Registrar o consultar recepciones" />
-            </li>
-            <li>
-              <strong>Consumos de materiales</strong>
-              <RowLink href={'/materiales/' + order.numeroOrden} label="Ver consumos" />
-            </li>
-            <li>
-              <strong>Recorrido sintético de referencia</strong>
-              <RowLink href="/produccion/recorrido" label="Ver recorrido sintético" />
+              <strong>Recorrido de producción</strong>
+              <RowLink href={'/produccion/recorrido?orden=' + encodeURIComponent(order.numeroOrden)} label="Ver recorrido de la orden" />
             </li>
           </ul>
           <div className="panel-body small muted">

@@ -246,6 +246,14 @@ export function PortalCotizacionDetail({ record }: { record: CotizacionPublica }
         eyebrow={`Versión publicada ${record.versionPublicada}`}
         description="Condiciones comerciales aprobadas y publicadas para tu empresa."
       >
+        <a
+          className="button button--primary"
+          href={`/api/v1/cotizaciones/${encodeURIComponent(record.id)}/documentos/comprobante?tipo=boleta`}
+          target="_blank"
+          rel="noreferrer"
+        >
+          Descargar comprobante PDF
+        </a>
         <ButtonLink href="/portal/cotizaciones" icon={ArrowLeft}>
           Cotizaciones publicadas
         </ButtonLink>

@@ -2,12 +2,20 @@ import { ArrowLeft } from 'lucide-react';
 import { ButtonLink, PageHeading } from '@/ui/primitives';
 import type { OrdenListadoItem } from './orders-service';
 import { listarRecepciones } from '@/modules/calidad/quality-service';
+import { hasPermission } from '@/server/auth/guards';
 import type { Actor } from '@/server/auth/actor';
+import { PdfDocumentsPanel } from '@/modules/comercial/pdf-documents-panel';
 import { ReceptionFormClient } from './reception-form-client';
 
 export async function ReceptionView({ order, actor }: { order: OrdenListadoItem; actor: Actor }) {
-  const result = await listarRecepciones(actor, order.id, { pagina: 1, limite: 100 });
-  const summary = { ordenId: order.id, versionOrden: result.meta.versionOrden, lotes: result.meta.lotes, recepciones: result.items };
+  const result = await listarRecepciones(actor, order.id, { pagina: 1, limite: 20 });
+  const summary = {
+    ordenId: order.id,
+    versionOrden: result.meta.versionOrden,
+    lotes: result.meta.lotes,
+    recepciones: result.items,
+    totalRecepciones: result.meta.total,
+  };
 
   return (
     <>
@@ -19,7 +27,9 @@ export async function ReceptionView({ order, actor }: { order: OrdenListadoItem;
         <ButtonLink href="/produccion/recepciones" icon={ArrowLeft}>
           Recepciones
         </ButtonLink>
-        <ButtonLink href={'/calidad/' + order.numeroOrden}>Ver calidad</ButtonLink>
+        {hasPermission(actor, 'calidad.inspecciones.leer') && (
+          <ButtonLink href={'/calidad/' + order.numeroOrden}>Ver calidad</ButtonLink>
+        )}
       </PageHeading>
       <ReceptionFormClient
         ordenId={order.id}
@@ -27,6 +37,16 @@ export async function ReceptionView({ order, actor }: { order: OrdenListadoItem;
         componenteId={order.componenteId}
         numeroParte={order.numeroParte}
         initialSummary={summary}
+        canCreate={hasPermission(actor, 'produccion.recepciones.crear')}
+      />
+      <PdfDocumentsPanel
+        mode="orden"
+        resourceId={order.id}
+        codigoReferencia={order.referenciaPedido || order.numeroOrden}
+        empresaNombre={order.empresaNombre}
+        highlighted={summary.recepciones.length > 0}
+        canDownloadComprobante={false}
+        canGenerateRemision
       />
     </>
   );

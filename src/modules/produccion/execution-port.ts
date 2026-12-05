@@ -171,6 +171,8 @@ export function createSyntheticExecutionPort(options?: {
             cantidadObjetivo: objetivo,
             completadas,
             saldo: Math.max(0, objetivo - completadas),
+            disponibleParaRegistrar: Math.max(0, objetivo - completadas),
+            predecesora: null,
             toleranciaReferencia: '±0.012 mm',
           },
         ],

@@ -339,6 +339,20 @@ export interface ResumenRecepcionListaOrden {
   unidadesRecibidas: number;
   totalInspecciones: number;
   ultimoLiberadorNombre: string | null;
+  lotesDetalle: {
+    loteCodigo: string;
+    resultadoEfectivo: 'conforme' | 'observada' | 'no_conforme';
+    liberadas: number;
+    recibidas: number;
+    disponibles: number;
+  }[];
+  totalOperaciones: number;
+  operacionesCompletadas: number;
+  operacionesResumen: {
+    secuencia: number;
+    procesoNombre: string;
+    estado: 'completada' | 'en_curso' | 'pausada' | 'por_iniciar';
+  }[];
 }
 
 export async function listarResumenRecepcionesPorOrden(
@@ -357,12 +371,44 @@ export async function listarResumenRecepcionesPorOrden(
     const inspectionsOrder = db.inspecciones.filter((i) => i.ordenId === order.id);
 
     let unidadesDisponibles = 0;
+    const lotesDetalle: ResumenRecepcionListaOrden['lotesDetalle'] = [];
+
     for (const rel of releasesOrder) {
       const insp = db.inspecciones.find((i) => i.id === rel.inspeccionId);
-      if (!insp || insp.resultadoEfectivo !== 'conforme') continue;
+      if (!insp) continue;
       const recibidasRel = sum(receptionsOrder.filter((rec) => rec.liberacionId === rel.id));
-      unidadesDisponibles += Math.max(0, rel.cantidad - recibidasRel);
+      const disponiblesRel =
+        insp.resultadoEfectivo === 'conforme' ? Math.max(0, rel.cantidad - recibidasRel) : 0;
+      unidadesDisponibles += disponiblesRel;
+      lotesDetalle.push({
+        loteCodigo: rel.loteCodigo,
+        resultadoEfectivo: insp.resultadoEfectivo,
+        liberadas: rel.cantidad,
+        recibidas: recibidasRel,
+        disponibles: disponiblesRel,
+      });
     }
+
+    const opsOrder = db.operaciones
+      .filter((op) => op.ordenId === order.id)
+      .sort((a, b) => a.secuencia - b.secuencia);
+    const operacionesResumen = opsOrder.map((op) => {
+      const clock = operationClock(db, op.id);
+      const completadas = Math.max(0, op.cantidadObjetivo - op.saldo);
+      let estado: 'completada' | 'en_curso' | 'pausada' | 'por_iniciar' = 'por_iniciar';
+      if (clock.estado === 'finalizada' || (op.saldo === 0 && op.tieneAvances)) {
+        estado = 'completada';
+      } else if (clock.estado === 'pausada') {
+        estado = 'pausada';
+      } else if (clock.estado === 'en_curso' || (completadas > 0 && op.saldo > 0)) {
+        estado = 'en_curso';
+      }
+      return {
+        secuencia: op.secuencia,
+        procesoNombre: db.procesos.find((p) => p.id === op.procesoId)?.nombre ?? op.procesoId,
+        estado,
+      };
+    });
 
     const lastRelease = releasesOrder[releasesOrder.length - 1];
     const ultimoLiberadorNombre = lastRelease
@@ -375,6 +421,10 @@ export async function listarResumenRecepcionesPorOrden(
       unidadesRecibidas: sum(receptionsOrder),
       totalInspecciones: inspectionsOrder.length,
       ultimoLiberadorNombre,
+      lotesDetalle,
+      totalOperaciones: operacionesResumen.length,
+      operacionesCompletadas: operacionesResumen.filter((o) => o.estado === 'completada').length,
+      operacionesResumen,
     };
   }
 

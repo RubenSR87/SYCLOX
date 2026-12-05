@@ -110,20 +110,36 @@ export const HANEX_OPERATIONAL_FLOW: readonly ModuleFlowEntry[] = [
     icono: 'wrench',
   },
   {
-    id: 'finanzas',
-    nombre: 'Finanzas y cobros',
-    corto: 'Finanzas',
-    descripcion: 'Movimientos por cobrar, por pagar y detalle contable.',
-    ruta: '/finanzas',
-    icono: 'file-text',
+    id: 'personal',
+    nombre: 'Personal',
+    corto: 'Personal',
+    descripcion: 'Trabajadores DEMO, cargo, área, tarifa por hora y estado.',
+    ruta: '/finanzas/personal',
+    icono: 'clipboard',
   },
   {
     id: 'asistencia',
-    nombre: 'Asistencia y pagos',
+    nombre: 'Asistencia',
     corto: 'Asistencia',
-    descripcion: 'Marcaciones del personal, validaciones y estimación de pagos.',
+    descripcion: 'Marcaciones, correcciones, duplicados y validación de horas.',
     ruta: '/finanzas/asistencia',
     icono: 'list-checks',
+  },
+  {
+    id: 'pagos',
+    nombre: 'Pagos al personal',
+    corto: 'Pagos personal',
+    descripcion: 'Cálculo por horas validadas, aprobación y pagos parciales DEMO.',
+    ruta: '/finanzas/pagos-personal',
+    icono: 'gauge',
+  },
+  {
+    id: 'finanzas',
+    nombre: 'Finanzas y cobros',
+    corto: 'Finanzas',
+    descripcion: 'Cuentas por cobrar y por pagar a proveedores con trazabilidad.',
+    ruta: '/finanzas',
+    icono: 'file-text',
   },
 ];
 
@@ -601,7 +617,7 @@ export function buildFinanceFlowSteps({
   permisos,
   movimientoDoc,
 }: {
-  activeStepId: 'movimientos' | 'asistencia';
+  activeStepId: 'personal' | 'asistencia' | 'pagos' | 'finanzas';
   permisos: readonly string[];
   movimientoDoc?: string;
 }): {
@@ -610,7 +626,7 @@ export function buildFinanceFlowSteps({
   next: FlowStepItem | null;
 } {
   const rawSteps: {
-    id: 'movimientos' | 'asistencia';
+    id: 'personal' | 'asistencia' | 'pagos' | 'finanzas';
     label: string;
     shortLabel: string;
     description: string;
@@ -619,22 +635,40 @@ export function buildFinanceFlowSteps({
     icon: FlowIconKey;
   }[] = [
     {
-      id: 'movimientos',
-      label: movimientoDoc ? `Movimientos (${movimientoDoc})` : 'Movimientos y cobros',
-      shortLabel: 'Finanzas',
-      description: 'Cuentas por cobrar, por pagar y detalle',
-      href: '/finanzas',
-      route: '/finanzas',
-      icon: 'file-text',
+      id: 'personal',
+      label: 'Personal DEMO',
+      shortLabel: 'Personal',
+      description: 'Altas, cargos, tarifas y estado',
+      href: '/finanzas/personal',
+      route: '/finanzas/personal',
+      icon: 'clipboard',
     },
     {
       id: 'asistencia',
-      label: 'Asistencia y pagos',
+      label: 'Asistencia y marcaciones',
       shortLabel: 'Asistencia',
-      description: 'Marcaciones, correcciones y estimación',
+      description: 'Corrección, duplicados y validación',
       href: '/finanzas/asistencia',
       route: '/finanzas/asistencia',
       icon: 'list-checks',
+    },
+    {
+      id: 'pagos',
+      label: 'Pagos al personal',
+      shortLabel: 'Pagos personal',
+      description: 'Cálculo, aprobación y pagos DEMO',
+      href: '/finanzas/pagos-personal',
+      route: '/finanzas/pagos-personal',
+      icon: 'gauge',
+    },
+    {
+      id: 'finanzas',
+      label: movimientoDoc ? `Finanzas (${movimientoDoc})` : 'Finanzas (Cobros / Pagos)',
+      shortLabel: 'Finanzas',
+      description: 'Cuentas por cobrar y proveedores',
+      href: '/finanzas',
+      route: '/finanzas',
+      icon: 'file-text',
     },
   ];
 

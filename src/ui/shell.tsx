@@ -77,6 +77,16 @@ interface InternalNavItem {
 }
 
 function isCurrent(pathname: string, href: string) {
+  if (href === '/finanzas') {
+    if (
+      pathname.startsWith('/finanzas/personal') ||
+      pathname.startsWith('/finanzas/asistencia') ||
+      pathname.startsWith('/finanzas/pagos-personal')
+    ) {
+      return false;
+    }
+    return pathname === '/finanzas' || pathname.startsWith('/finanzas/');
+  }
   return pathname === href || (href !== '/portal' && pathname.startsWith(href + '/'));
 }
 

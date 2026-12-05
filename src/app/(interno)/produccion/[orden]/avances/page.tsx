@@ -39,6 +39,9 @@ export default async function ProgressPage({
       permisos={actor.permisos}
       initialOperacionId={data.operaciones.find((item) => item.id === operacion)?.id}
       actorId={actor.usuarioId}
+      materialBaseId={data.materialBaseId}
+      materiales={data.materiales}
+      reportesMaterial={data.reportesMaterial}
     />
   );
 }

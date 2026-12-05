@@ -54,7 +54,6 @@ const PERFIL_PERMISOS: Record<PerfilCodigo, readonly PermisoCodigo[]> = {
     'identidad.usuarios.leer',
     'identidad.roles.administrar',
     'finanzas.demo.leer',
-    'asistencia.demo.revisar',
   ],
   materiales_consulta: ['materiales.consumos.leer'],
   comercial_consulta: ['comercial.solicitudes.leer', 'cotizaciones.leer'],
@@ -123,7 +122,7 @@ const PERFIL_PERMISOS: Record<PerfilCodigo, readonly PermisoCodigo[]> = {
   direccion: ['produccion.resumen.leer', 'trazabilidad.leer', 'ordenes.leer'],
   planeamiento_pcp: ['ordenes.leer', 'ordenes.crear', 'ordenes.editar', 'produccion.programacion.leer', 'produccion.programar', 'produccion.instrucciones.leer', 'produccion.instrucciones.vincular'],
   preparacion_tecnica: ['catalogo.leer', 'catalogo.planos.leer', 'catalogo.crear', 'produccion.instrucciones.leer', 'produccion.instrucciones.editar'],
-  calidad: ['calidad.inspecciones.leer', 'calidad.inspecciones.crear', 'calidad.certificados.leer', 'calidad.certificados.editar', 'calidad.liberar', 'trazabilidad.leer'],
+  calidad: ['calidad.inspecciones.leer', 'calidad.inspecciones.crear', 'calidad.certificados.leer', 'calidad.certificados.editar', 'calidad.regularizar', 'calidad.liberar', 'trazabilidad.leer'],
   materiales_logistica: [
     'materiales.consumos.leer',
     'materiales.consumos.crear',
@@ -140,7 +139,7 @@ const PERFIL_PERMISOS: Record<PerfilCodigo, readonly PermisoCodigo[]> = {
     'cotizaciones.enviar_revision',
     'cotizaciones.publicar',
   ],
-  administracion: ['finanzas.demo.leer', 'asistencia.demo.revisar'],
+  administracion: ['finanzas.demo.leer', 'finanzas.demo.administrar', 'asistencia.demo.revisar'],
   revisor_comercial: [
     'catalogo.leer',
     'comercial.solicitudes.leer',

@@ -40,6 +40,7 @@ export type PermisoCodigo =
   | 'identidad.roles.administrar'
   | 'identidad.usuarios.leer'
   | 'finanzas.demo.leer'
+  | 'finanzas.demo.administrar'
   | 'asistencia.demo.revisar'
   | 'materiales.importar'
   | 'produccion.instrucciones.leer'
@@ -524,6 +525,7 @@ export interface SycloxDatabase {
   materiales: MaterialRecord[];
   consumos?: import('@/modules/materiales/materials-port').ConsumoVista[];
   ajustesConsumo?: import('@/modules/materiales/materials-port').AjusteConsumoVista[];
+  reportesMaterialPlanta?: ReporteMaterialPlantaRecord[];
   procesos: ProcesoRecord[];
   maquinas: MaquinaRecord[];
   turnos: TurnoRecord[];
@@ -547,6 +549,12 @@ export interface SycloxDatabase {
     id: string; inspeccionId: string; resultadoAnterior: InspeccionRecord['resultado'];
     resultado: InspeccionRecord['resultado']; motivo: string; evidenciaId?: string | null; actorId: string; creadaEn: string;
   }[];
+  personalAdminDemo?: PersonalAdminRecord[];
+  marcacionesAsistenciaDemo?: MarcacionAsistenciaDemoRecord[];
+  revisionesAsistenciaDemo?: RevisionAsistenciaDemoRecord[];
+  liquidacionesPersonalDemo?: LiquidacionPersonalDemoRecord[];
+  pagosPersonalDemo?: PagoPersonalDemoRecord[];
+  movimientosFinancierosDemo?: MovimientoFinancieroDemoRecord[];
   entregas: EntregaRecord[];
   idempotencia: RegistroIdempotencia[];
   contadores: {
@@ -554,4 +562,129 @@ export interface SycloxDatabase {
     solicitud: number;
     cotizacion: number;
   };
+}
+
+export interface PersonalAdminRecord {
+  id: string;
+  codigo: string;
+  nombre: string;
+  cargo: string;
+  area: string;
+  tarifaHoraCentimos: number;
+  activo: boolean;
+  version: number;
+  creadoPor: string;
+  creadoEn: string;
+  actualizadoPor: string;
+  actualizadoEn: string;
+}
+
+export interface MarcacionAsistenciaDemoRecord {
+  id: string;
+  trabajadorId: string;
+  fecha: string;
+  hora: string;
+  tipo: 'entrada' | 'salida';
+  origen: 'demo_semilla' | 'manual';
+  nota: string;
+  registradoPor: string;
+  registradoEn: string;
+}
+
+export interface RevisionAsistenciaDemoRecord {
+  id: string;
+  trabajadorId: string;
+  fecha: string;
+  entrada: string;
+  salida: string;
+  motivo: string;
+  actorId: string;
+  actorNombre: string;
+  creadoEn: string;
+}
+
+export interface HistorialLiquidacionDemoItem {
+  accion: 'revisar' | 'aprobar' | 'pago' | 'reabrir';
+  detalle: string;
+  actorId: string;
+  actorNombre: string;
+  fecha: string;
+}
+
+export interface LiquidacionPersonalDemoRecord {
+  id: string;
+  trabajadorId: string;
+  periodo: string; // YYYY-MM
+  estado: 'pendiente' | 'revisado' | 'aprobado';
+  minutosValidados: number;
+  tarifaHoraCentimos: number;
+  importeAutorizadoCentimos: number;
+  version: number;
+  actualizadoPor: string;
+  actualizadoPorNombre: string;
+  actualizadoEn: string;
+  historial: HistorialLiquidacionDemoItem[];
+}
+
+export interface PagoPersonalDemoRecord {
+  id: string;
+  liquidacionId: string;
+  trabajadorId: string;
+  periodo: string;
+  fechaPago: string;
+  montoCentimos: number;
+  referencia: string;
+  nota: string;
+  ajusteAuditado: boolean;
+  motivoAjuste: string | null;
+  actorId: string;
+  actorNombre: string;
+  creadoEn: string;
+}
+
+export interface MovimientoFinancieroDemoRecord {
+  id: string;
+  tipo: 'cobro' | 'pago';
+  estado: 'pendiente' | 'registrado';
+  tercero: string;
+  documento: string;
+  concepto: string;
+  centimos: number;
+  fecha: string;
+  vence: string;
+  version: number;
+  creadoPor: string;
+  creadoEn: string;
+  actualizadoPor: string;
+  actualizadoEn: string;
+  historial: {
+    accion: 'crear' | 'editar' | 'estado';
+    detalle: string;
+    actorId: string;
+    actorNombre: string;
+    fecha: string;
+  }[];
+}
+
+export interface ReporteMaterialPlantaRecord {
+  id: string;
+  ordenId: string;
+  operacionId: string;
+  secuencia: number;
+  procesoNombre: string;
+  materialId: string;
+  materialNombre: string;
+  unidad: 'kg' | 'm' | 'unidad';
+  cantidad: string;
+  fecha: string;
+  nota: string | null;
+  estado: 'pendiente' | 'confirmado' | 'descartado';
+  reportadoPorId: string;
+  reportadoPorNombre: string;
+  reportadoEn: string;
+  consumoId: string | null;
+  resueltoPorId: string | null;
+  resueltoPorNombre: string | null;
+  resueltoEn: string | null;
+  motivoResolucion: string | null;
 }

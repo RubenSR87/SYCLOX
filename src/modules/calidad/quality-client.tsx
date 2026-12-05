@@ -168,7 +168,7 @@ export function QualityDetailClient({
       insp.id,
       {
         cantidad: qty,
-        versionEsperada: insp.versionOrden ?? 3,
+        versionEsperada: insp.version,
       },
       crypto.randomUUID(),
     );
@@ -282,16 +282,24 @@ export function QualityDetailClient({
                         {insp.certificado ? 'Reemplazar certificado' : 'Adjuntar certificado'}
                       </button>
                     )}
-                    {canRegularize && insp.resultadoEfectivo !== 'conforme' && (
+                    {canRegularize && (
                       <button
                         type="button"
                         className="button button--secondary"
                         disabled={busy}
-                        onClick={() =>
-                          setRegTargetId(regTargetId === insp.id ? null : insp.id)
-                        }
+                        onClick={() => {
+                          if (regTargetId === insp.id) {
+                            setRegTargetId(null);
+                            return;
+                          }
+                          setRegResult(
+                            insp.resultadoEfectivo === 'conforme' ? 'observada' : 'conforme',
+                          );
+                          setRegMotivo('');
+                          setRegTargetId(insp.id);
+                        }}
                       >
-                        Regularizar
+                        {insp.resultadoEfectivo === 'conforme' ? 'Cambiar dictamen' : 'Regularizar'}
                       </button>
                     )}
                     {canRelease && insp.resultadoEfectivo === 'conforme' && pendingRelease > 0 && (
@@ -372,6 +380,9 @@ export function QualityDetailClient({
                           onChange={(e) => setRegMotivo(e.target.value)}
                         />
                       </div>
+                      <small className="muted field--wide">
+                        El resultado original queda conservado en auditoría. Si el lote ya tiene recepciones en Logística no puede revertirse desde conforme.
+                      </small>
                       <div className="actions field--wide">
                         <button
                           type="button"

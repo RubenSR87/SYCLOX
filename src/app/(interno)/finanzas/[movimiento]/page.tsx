@@ -1,38 +1,58 @@
 import { notFound } from 'next/navigation';
+import { obtenerMovimientoFinanzas } from '@/modules/finanzas/admin-finance-service';
+import { FinanceDetailClient } from '@/modules/finanzas/finance-detail-client';
 import { buildFinanceFlowSteps } from '@/modules/flujo/workflow-config';
-import { movimientoDemo, soles } from '@/modules/finanzas/finance-demo';
-import { requireInternalPageAccess } from '@/server/auth/guards';
+import { hasPermission, requireInternalPageAccess } from '@/server/auth/guards';
+import { DomainError } from '@/server/http/problem';
 import { FlowStepper } from '@/ui/flow-stepper';
-import { ButtonLink, DataCells, PageHeading, Panel } from '@/ui/primitives';
+import { PageHeading } from '@/ui/primitives';
 
-export default async function FinanceDetail({ params }: { params: Promise<{ movimiento: string }> }) {
+export const dynamic = 'force-dynamic';
+
+export default async function FinanceDetailPage({
+  params,
+}: {
+  params: Promise<{ movimiento: string }>;
+}) {
   const actor = await requireInternalPageAccess('/finanzas');
-  const item = movimientoDemo((await params).movimiento);
-  if (!item) notFound();
+  const { movimiento } = await params;
+
+  let item;
+  try {
+    item = await obtenerMovimientoFinanzas(actor, movimiento);
+  } catch (error) {
+    if (error instanceof DomainError && error.status === 404) {
+      notFound();
+    }
+    throw error;
+  }
+
   const flow = buildFinanceFlowSteps({
-    activeStepId: 'movimientos',
+    activeStepId: 'finanzas',
     permisos: actor.permisos,
     movimientoDoc: item.documento,
   });
 
-  return <>
-    <PageHeading title={item.documento} eyebrow="DEMO · Solo consulta" description={item.concepto}>
-      <ButtonLink href="/finanzas">Volver a Finanzas</ButtonLink>
-    </PageHeading>
-    <FlowStepper
-      eyebrow="Flujo de Administración y Finanzas"
-      title={`Detalle · ${item.documento}`}
-      steps={flow.steps}
-      previous={flow.previous}
-      next={flow.next}
-      compact
-    />
-    <Panel title="Detalle del movimiento">
-      <DataCells items={[
-        { label: 'Tercero ficticio', value: item.tercero }, { label: 'Tipo', value: item.tipo },
-        { label: 'Importe', value: soles(item.centimos) }, { label: 'Estado', value: item.estado },
-        { label: 'Fecha', value: item.fecha }, { label: 'Vencimiento', value: item.vence },
-      ]} />
-    </Panel>
-  </>;
+  return (
+    <>
+      <PageHeading
+        title={item.documento}
+        eyebrow="Detalle financiero · DEMO"
+        description={`${item.tercero} · ${item.concepto}`}
+      />
+      <FlowStepper
+        eyebrow="Flujo de Administración y Finanzas"
+        title={`Paso 4 · Documento ${item.documento}`}
+        steps={flow.steps}
+        previous={flow.previous}
+        next={flow.next}
+        compact
+      />
+      <FinanceDetailClient
+        key={`${item.id}-${item.version}`}
+        initialItem={item}
+        canManage={hasPermission(actor, 'finanzas.demo.administrar')}
+      />
+    </>
+  );
 }

@@ -12,7 +12,7 @@ import { requireScopedOrder } from './orders-service';
 const transitions: Record<EstadoOperacion, readonly TipoEventoOperacion[]> = {
   pendiente: ['inicio'],
   en_curso: ['pausa', 'finalizacion'],
-  pausada: ['reanudacion'],
+  pausada: ['reanudacion', 'finalizacion'],
   finalizada: [],
 };
 const states: Record<TipoEventoOperacion, EstadoOperacion> = {
@@ -66,9 +66,33 @@ export async function recordOperationEvent(actor: Actor, id: string, input: Reco
       if (clock.version !== versionEsperada) {
         throw new DomainError({ status: 409, code: 'VERSION_DESACTUALIZADA', detail: 'Recarga el estado de la operación.' });
       }
-      if (order.estado === 'entregada' || !transitions[clock.estado].includes(tipo) ||
-          (tipo === 'finalizacion' && operation.saldo !== 0)) {
-        throw new DomainError({ status: 409, code: 'ESTADO_NO_PERMITE', detail: 'La transición requiere un estado y saldo compatibles.' });
+      if (order.estado === 'entregada' || !transitions[clock.estado].includes(tipo)) {
+        throw new DomainError({ status: 409, code: 'ESTADO_NO_PERMITE', detail: 'La transición requiere un estado compatible.' });
+      }
+      if (tipo === 'inicio' || tipo === 'reanudacion') {
+        const predecessor = db.operaciones
+          .filter((row) => row.ordenId === order.id && row.secuencia < operation.secuencia)
+          .sort((a, b) => b.secuencia - a.secuencia)[0];
+        if (predecessor) {
+          const predCompletadas = Math.max(0, predecessor.cantidadObjetivo - predecessor.saldo);
+          const opCompletadas = Math.max(0, operation.cantidadObjetivo - operation.saldo);
+          if (predCompletadas <= opCompletadas) {
+            const predProc = db.procesos.find((p) => p.id === predecessor.procesoId)?.nombre ?? predecessor.procesoId;
+            const predOperario = db.usuarios.find((u) => u.id === predecessor.operarioId)?.nombre ?? predecessor.operarioId;
+            throw new DomainError({
+              status: 409,
+              code: 'ESTADO_NO_PERMITE',
+              detail: `No puedes iniciar esta estación todavía: la operación anterior (Sec. ${predecessor.secuencia} · ${predProc}, asignada a ${predOperario}) tiene ${predCompletadas} de ${predecessor.cantidadObjetivo} pieza(s) procesadas.`,
+            });
+          }
+        }
+      }
+      if (tipo === 'finalizacion' && operation.saldo !== 0) {
+        throw new DomainError({
+          status: 409,
+          code: 'ESTADO_NO_PERMITE',
+          detail: `No puedes finalizar la operación mientras queden ${operation.saldo} pieza(s) pendiente(s) por registrar (saldo: ${operation.saldo} de ${operation.cantidadObjetivo}). Registra primero las piezas procesadas.`,
+        });
       }
       const evento: EventoOperacion = {
         id: `evento-${randomUUID()}`, operacionId: id, tipo, secuencia: clock.version,

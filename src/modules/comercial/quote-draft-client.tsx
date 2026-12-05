@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Plus, ReceiptText } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -35,6 +36,7 @@ export function QuoteDraftCreateClient({
   const matchedPart = componentes.find(
     (c) => c.id === initialPart || c.numeroParte.toUpperCase() === initialPart.toUpperCase(),
   );
+  const isLockedToRequest = Boolean(matchedSol);
 
   const [origenTipo, setOrigenTipo] = useState<'solicitud' | 'componente'>(
     matchedSol ? 'solicitud' : 'componente',
@@ -201,11 +203,20 @@ export function QuoteDraftCreateClient({
                   <select
                     id="cot-origen-tipo"
                     value={origenTipo}
-                    onChange={(e) => setOrigenTipo(e.target.value as 'solicitud' | 'componente')}
+                    disabled={isLockedToRequest}
+                    onChange={(e) => {
+                      if (isLockedToRequest) return;
+                      setOrigenTipo(e.target.value as 'solicitud' | 'componente');
+                    }}
                   >
                     <option value="componente">Componente del catálogo</option>
                     <option value="solicitud">Solicitud recibida</option>
                   </select>
+                  <small className="muted">
+                    {isLockedToRequest
+                      ? 'Tipo fijado automáticamente porque iniciaste la cotización desde una solicitud.'
+                      : 'Solicitud recibida: atiende un requerimiento enviado por el cliente (componente opcional). Componente del catálogo: cotización directa de una pieza ya catalogada para un cliente sin solicitud previa.'}
+                  </small>
                 </div>
 
                 {origenTipo === 'solicitud' ? (
@@ -214,7 +225,11 @@ export function QuoteDraftCreateClient({
                     <select
                       id="cot-solicitud"
                       value={solicitudId}
-                      onChange={(e) => setSolicitudId(e.target.value)}
+                      disabled={isLockedToRequest}
+                      onChange={(e) => {
+                        if (isLockedToRequest) return;
+                        setSolicitudId(e.target.value);
+                      }}
                       required
                     >
                       {solicitudes.map((sol) => (
@@ -223,6 +238,14 @@ export function QuoteDraftCreateClient({
                         </option>
                       ))}
                     </select>
+                    {isLockedToRequest && matchedSol && (
+                      <small className="muted">
+                        Vinculada desde la solicitud seleccionada ({matchedSol.codigo}).{' '}
+                        <Link className="text-link" href="/comercial/solicitudes">
+                          Cambiar solicitud
+                        </Link>
+                      </small>
+                    )}
                   </div>
                 ) : (
                   <div className="field">

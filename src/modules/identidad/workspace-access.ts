@@ -35,7 +35,9 @@ export const internalPagePermissions = {
   '/posventa/nuevo': ['posventa.reportes.crear'],
   '/administracion': ['identidad.usuarios.leer'],
   '/finanzas': ['finanzas.demo.leer'],
+  '/finanzas/personal': ['finanzas.demo.leer'],
   '/finanzas/asistencia': ['finanzas.demo.leer'],
+  '/finanzas/pagos-personal': ['finanzas.demo.leer'],
 } satisfies Record<string, readonly PermisoCodigo[] | null>;
 
 export type InternalPage = keyof typeof internalPagePermissions;

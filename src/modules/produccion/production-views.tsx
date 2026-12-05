@@ -1,4 +1,4 @@
-import type { PermisoCodigo } from '@/server/db/types';
+import type { PermisoCodigo, ReporteMaterialPlantaRecord } from '@/server/db/types';
 import {
   buildOperationalStageFlow,
   buildOrderFlowSteps,
@@ -29,7 +29,11 @@ import {
 import type { PaginationMeta } from '@/server/http/response';
 import type { OrdenListadoItem } from './orders-service';
 import type { ProgramacionVista } from './schedule-service';
-import type { AsignacionPlantaItem, AvanceVista } from './progress-service';
+import type {
+  AsignacionPlantaItem,
+  AvanceVista,
+  PredecesoraInfo,
+} from './progress-service';
 import { fromOrdenListadoItem, OrderCollection } from './order-collection';
 import { ScheduleFormClient } from './schedule-form-client';
 import { ProgressFormClient } from './progress-form-client';
@@ -303,6 +307,23 @@ export function PlantView({
                   {main.completadas} / {main.cantidadObjetivo} <small>uds.</small>
                 </strong>
                 <Progress label="Piezas procesadas en la operación" value={percent} />
+                {main.predecesora && main.disponibleParaRegistrar === 0 && main.saldo > 0 ? (
+                  <p className="small muted">
+                    <Status tone="warning">
+                      Esperando Sec. {main.predecesora.secuencia} · {main.predecesora.procesoNombre}
+                    </Status>{' '}
+                    ({main.predecesora.operarioNombre}: {main.predecesora.completadas}/
+                    {main.predecesora.cantidadObjetivo} uds.)
+                  </p>
+                ) : main.saldo === 0 ? (
+                  <p className="small">
+                    <Status tone="good">Operación completada</Status>
+                  </p>
+                ) : (
+                  <p className="small">
+                    <Status tone="accent">Lista para ejecutar · {main.disponibleParaRegistrar} uds. disponibles</Status>
+                  </p>
+                )}
                 <ButtonLink
                   href={
                     '/produccion/' +
@@ -330,6 +351,9 @@ export function PlantView({
                         </strong>
                         <p>
                           {item.operacionNombre} · {item.maquinaNombre} · Prioridad {item.prioridad} · Saldo {item.saldo} uds.
+                          {item.predecesora && item.disponibleParaRegistrar === 0 && item.saldo > 0
+                            ? ` · Esperando Sec. ${item.predecesora.secuencia} (${item.predecesora.completadas}/${item.predecesora.cantidadObjetivo})`
+                            : ''}
                         </p>
                       </div>
                       <RowLink
@@ -377,6 +401,9 @@ export function ProgressView({
   permisos = [],
   initialOperacionId,
   actorId,
+  materialBaseId,
+  materiales = [],
+  reportesMaterial = [],
 }: {
   orden: OrdenListadoItem;
   operaciones: {
@@ -388,6 +415,8 @@ export function ProgressView({
     operarioNombre?: string;
     saldo: number;
     cantidadObjetivo: number;
+    disponibleParaRegistrar?: number;
+    predecesora?: PredecesoraInfo | null;
   }[];
   avances: AvanceVista[];
   maquinas: { id: string; nombre: string }[];
@@ -398,6 +427,9 @@ export function ProgressView({
   permisos?: readonly PermisoCodigo[];
   initialOperacionId?: string;
   actorId?: string;
+  materialBaseId?: string | null;
+  materiales?: { id: string; nombre: string }[];
+  reportesMaterial?: ReporteMaterialPlantaRecord[];
 }) {
   const orderFlow = canReadOrder
     ? buildOrderFlowSteps({
@@ -456,6 +488,9 @@ export function ProgressView({
         canCreateProgress={canCreateProgress}
         initialOperacionId={initialOperacionId}
         actorId={actorId}
+        materialBaseId={materialBaseId}
+        materiales={materiales}
+        reportesMaterial={reportesMaterial}
       />
     </>
   );

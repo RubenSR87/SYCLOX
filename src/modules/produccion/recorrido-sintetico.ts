@@ -1,4 +1,8 @@
 import type { OrdenRecord, SycloxDatabase } from '@/server/db/types';
+import { operationClock } from './operation-events-service';
+
+export type EstadoEjecucionRecorrido = 'completada' | 'en_curso' | 'pausada' | 'por_iniciar';
+export type EtapaRecorrido = 'sin_programar' | 'fabricacion' | 'calidad' | 'recepcion' | 'entregada';
 
 type Evento = Readonly<{
   tipo: 'inicio' | 'pausa' | 'reanudacion' | 'finalizacion';
@@ -77,8 +81,15 @@ function tiempoEfectivo(eventos: readonly Evento[]) {
 
 // Proyección de un caso cerrado de ejecución. La validación de comandos pertenece a B2-02.
 export function consultarRecorridoSintetico(caso: CasoDeProduccion = casoSintetico) {
-  const operaciones = caso.operaciones.map(({ eventos, avances, ...operacion }) => ({
+  const operaciones = caso.operaciones.map(({ eventos, avances, ...operacion }, idx) => ({
     ...operacion,
+    secuencia: idx + 1,
+    cantidadObjetivo: caso.objetivo,
+    saldo: 0,
+    fecha: null as string | null,
+    turnoNombre: null as string | null,
+    estadoEjecucion: 'completada' as EstadoEjecucionRecorrido,
+    esActual: false,
     procesadas: avances.reduce((total, cantidad) => total + cantidad, 0),
     tiempoEfectivoMin: tiempoEfectivo(eventos),
   }));
@@ -102,6 +113,13 @@ export function consultarRecorridoSintetico(caso: CasoDeProduccion = casoSinteti
     conformes: lotes.reduce((total, lote) => total + (lote.resultado === 'conforme' ? lote.inspeccionadas : 0), 0),
     liberadas: lotes.reduce((total, lote) => total + lote.liberadas, 0),
     recibidas: lotes.reduce((total, lote) => total + lote.recibidas, 0),
+    ubicacionActual: {
+      etapa: 'recepcion' as EtapaRecorrido,
+      titulo: 'Operaciones finalizadas · Control por lote',
+      detalle: 'Caso de demostración cerrado en planta con lotes registrados.',
+      operacionActualNombre: undefined as string | undefined,
+      responsableActual: undefined as string | undefined,
+    },
     operaciones,
     lotes,
   };
@@ -132,24 +150,51 @@ export function proyectarRecorridoOrden(db: SycloxDatabase, orden: OrdenRecord) 
     .filter((op) => op.ordenId === orden.id)
     .sort((a, b) => a.secuencia - b.secuencia);
 
-  const operaciones = opsOrden.map((op) => {
+  const opsWithState = opsOrden.map((op) => {
     const proc = db.procesos.find((p) => p.id === op.procesoId);
     const maq = db.maquinas.find((m) => m.id === op.maquinaId);
     const operario = db.usuarios.find((u) => u.id === op.operarioId);
+    const turno = op.turnoId ? db.turnos.find((t) => t.id === op.turnoId) : null;
     const eventos = (db.eventosOperacion ?? []).filter((e) => e.operacionId === op.id);
     const avances = db.avances.filter((a) => a.operacionId === op.id);
     const duracionAvancesMin = avances.reduce((acc, a) => acc + a.duracionMinEfectiva, 0);
     const relojMin = tiempoEfectivoFromEventos(eventos);
+    const clock = operationClock(db, op.id);
+    const procesadas = Math.max(0, op.cantidadObjetivo - op.saldo);
+
+    let estadoEjecucion: EstadoEjecucionRecorrido = 'por_iniciar';
+    if (clock.estado === 'finalizada' || (op.saldo === 0 && op.tieneAvances)) {
+      estadoEjecucion = 'completada';
+    } else if (clock.estado === 'pausada') {
+      estadoEjecucion = 'pausada';
+    } else if (clock.estado === 'en_curso' || (procesadas > 0 && op.saldo > 0)) {
+      estadoEjecucion = 'en_curso';
+    }
 
     return {
       id: op.id,
+      secuencia: op.secuencia,
       nombre: proc?.nombre ?? op.procesoId,
       maquina: maq?.nombre ?? op.maquinaId,
       responsable: operario?.nombre ?? op.operarioId,
-      procesadas: Math.max(0, op.cantidadObjetivo - op.saldo),
+      fecha: op.fecha ?? null,
+      turnoNombre: turno?.nombre ?? op.turnoId ?? null,
+      cantidadObjetivo: op.cantidadObjetivo,
+      saldo: op.saldo,
+      estadoEjecucion,
+      procesadas,
       tiempoEfectivoMin: eventos.length > 0 ? relojMin : duracionAvancesMin,
     };
   });
+
+  // La hoja viajera sigue estrictamente la secuencia de operaciones: no salta sobre estaciones incompletas.
+  const activeOpId =
+    opsWithState.find((op) => op.estadoEjecucion !== 'completada')?.id ?? null;
+
+  const operaciones = opsWithState.map((op) => ({
+    ...op,
+    esActual: op.id === activeOpId,
+  }));
 
   const finalOp =
     (orden.operacionFinalId
@@ -179,6 +224,61 @@ export function proyectarRecorridoOrden(db: SycloxDatabase, orden: OrdenRecord) 
       };
     });
 
+  const activeOp = operaciones.find((op) => op.esActual) ?? null;
+  const conformes = lotes.reduce((acc, lote) => acc + (lote.resultado === 'conforme' ? lote.inspeccionadas : 0), 0);
+  const liberadasTotal = liberacionesOrden.reduce((acc, l) => acc + l.cantidad, 0);
+  const recibidasTotal = recepcionesOrden.reduce((acc, r) => acc + r.cantidad, 0);
+
+  let ubicacionActual: {
+    etapa: EtapaRecorrido;
+    titulo: string;
+    detalle: string;
+    operacionActualNombre?: string;
+    responsableActual?: string;
+  };
+  if (orden.estado === 'entregada') {
+    ubicacionActual = {
+      etapa: 'entregada',
+      titulo: 'Orden entregada al cliente',
+      detalle: 'Ruta productiva, inspección y despacho completados.',
+    };
+  } else if (operaciones.length === 0) {
+    ubicacionActual = {
+      etapa: 'sin_programar',
+      titulo: 'Pendiente de programación',
+      detalle: 'Aún no se han asignado estaciones ni responsables a esta orden.',
+    };
+  } else if (activeOp) {
+    const estadoPrefix =
+      activeOp.estadoEjecucion === 'pausada'
+        ? 'Hoja detenida (pausa) en'
+        : activeOp.estadoEjecucion === 'en_curso'
+          ? 'En ejecución actual:'
+          : 'Siguiente estación por iniciar:';
+    ubicacionActual = {
+      etapa: 'fabricacion',
+      titulo: `${estadoPrefix} Sec. ${activeOp.secuencia} · ${activeOp.nombre}`,
+      detalle: `Responsable asignado: ${activeOp.responsable} · Máquina: ${activeOp.maquina}`,
+      operacionActualNombre: activeOp.nombre,
+      responsableActual: activeOp.responsable,
+    };
+  } else if (recibidasTotal > 0) {
+    ubicacionActual = {
+      etapa: 'recepcion',
+      titulo: 'En recepción interna y cierre',
+      detalle: 'Fabricación terminada; avance en ingreso interno de lotes.',
+    };
+  } else {
+    ubicacionActual = {
+      etapa: 'calidad',
+      titulo:
+        liberadasTotal > 0 || conformes > 0 || orden.estado === 'pendiente_calidad'
+          ? 'En control de calidad y liberación'
+          : 'Operaciones cerradas · Pendiente de inspección',
+      detalle: 'Todas las estaciones de planta completaron su trabajo.',
+    };
+  }
+
   return {
     esSintetico: false as const,
     referencia: pedido?.referencia ?? orden.pedidoId,
@@ -187,9 +287,10 @@ export function proyectarRecorridoOrden(db: SycloxDatabase, orden: OrdenRecord) 
     estado: orden.estado,
     objetivo: orden.cantidad,
     procesadas: finalOp ? finalOp.procesadas : Math.max(0, orden.cantidad - orden.saldo),
-    conformes: lotes.reduce((acc, lote) => acc + (lote.resultado === 'conforme' ? lote.inspeccionadas : 0), 0),
-    liberadas: liberacionesOrden.reduce((acc, l) => acc + l.cantidad, 0),
-    recibidas: recepcionesOrden.reduce((acc, r) => acc + r.cantidad, 0),
+    conformes,
+    liberadas: liberadasTotal,
+    recibidas: recibidasTotal,
+    ubicacionActual,
     operaciones,
     lotes,
   };

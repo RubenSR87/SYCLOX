@@ -1,4 +1,4 @@
-import { requireInternalPageAccess } from '@/server/auth/guards';
+import { hasPermission, requireInternalPageAccess } from '@/server/auth/guards';
 import { notFound } from 'next/navigation';
 import { PartView } from '@/modules/catalogo/catalog-views';
 import {
@@ -37,5 +37,13 @@ export default async function PartPage({
     throw error;
   }
 
-  return <PartView part={data.part} history={data.history.items} tab={vista} canEdit={actor.permisos.includes('catalogo.editar')} />;
+  return (
+    <PartView
+      part={data.part}
+      history={data.history.items}
+      tab={vista}
+      canEdit={hasPermission(actor, 'catalogo.editar')}
+      canQuote={hasPermission(actor, 'cotizaciones.editar')}
+    />
+  );
 }

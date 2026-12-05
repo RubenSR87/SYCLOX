@@ -17,6 +17,7 @@ export function MaterialsClient({
   canAdjust,
   materiales,
   initialConsumos,
+  initialTotalConsumos,
   initialTotales,
 }: {
   ordenId: string;
@@ -25,11 +26,15 @@ export function MaterialsClient({
   canAdjust: boolean;
   materiales: { id: string; nombre: string }[];
   initialConsumos: ConsumoVista[];
+  initialTotalConsumos?: number;
   initialTotales: TotalConsumoVista[];
 }) {
   const port = useMemo(() => createHttpMaterialsPort(), []);
 
   const [consumos, setConsumos] = useState<ConsumoVista[]>(initialConsumos);
+  const [totalConsumos, setTotalConsumos] = useState(
+    initialTotalConsumos ?? initialConsumos.length,
+  );
   const [totales, setTotales] = useState<TotalConsumoVista[]>(initialTotales);
   const [materialId, setMaterialId] = useState(materiales[0]?.id ?? 'mat-bronce-660');
   const [unidad, setUnidad] = useState<'kg' | 'm' | 'unidad'>('kg');
@@ -45,10 +50,12 @@ export function MaterialsClient({
   const [feedback, setFeedback] = useState<string | null>(null);
   const idemRef = useRef<string | null>(null);
 
-  async function reload() {
-    const res = await port.listarConsumos(ordenId);
+  async function reload(append = false) {
+    const pagina = append ? Math.floor(consumos.length / 20) + 1 : 1;
+    const res = await port.listarConsumos(ordenId, { pagina, limite: 20 });
     if (res.ok) {
-      setConsumos(res.data.consumos);
+      setConsumos(append ? [...consumos, ...res.data.consumos] : res.data.consumos);
+      setTotalConsumos(res.data.total ?? res.data.consumos.length);
       setTotales(res.data.totales);
     }
   }
@@ -150,10 +157,16 @@ export function MaterialsClient({
 
           <div className="panel">
             <div className="panel-heading">
-              <h2>Movimientos registrados ({consumos.length})</h2>
+              <h2>Movimientos registrados ({consumos.length} / {totalConsumos})</h2>
             </div>
-            <ul className="records">
-              {consumos.map((c) => (
+            {consumos.length === 0 ? (
+              <div className="panel-body muted small">
+                Aún no se han registrado consumos de material en esta orden.
+              </div>
+            ) : (
+              <>
+                <ul className="records">
+                  {consumos.map((c) => (
                 <li key={c.id} style={{ display: 'grid', gap: '8px' }}>
                   <div
                     style={{
@@ -225,7 +238,25 @@ export function MaterialsClient({
                   )}
                 </li>
               ))}
-            </ul>
+                </ul>
+                {totalConsumos > consumos.length && (
+                  <div className="panel-body">
+                    <button
+                      type="button"
+                      className="button button--secondary"
+                      disabled={busy}
+                      onClick={async () => {
+                        setBusy(true);
+                        await reload(true);
+                        setBusy(false);
+                      }}
+                    >
+                      Cargar más consumos ({totalConsumos - consumos.length} restantes)
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
           </div>
         </div>
 

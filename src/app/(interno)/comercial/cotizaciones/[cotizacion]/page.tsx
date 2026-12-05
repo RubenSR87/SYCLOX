@@ -4,7 +4,7 @@ import {
   obtenerCotizacion,
   obtenerVersionCotizacion,
 } from '@/modules/comercial/quote-service';
-import { requireInternalPageAccess } from '@/server/auth/guards';
+import { hasPermission, requireInternalPageAccess } from '@/server/auth/guards';
 import { readState } from '@/server/db/storage';
 import { DomainError } from '@/server/http/problem';
 import { queryValue } from '@/ui/query';
@@ -61,6 +61,8 @@ export default async function QuotePage({
             }
           : null
       }
+      canEdit={hasPermission(actor, 'cotizaciones.editar')}
+      canSendReview={hasPermission(actor, 'cotizaciones.enviar_revision')}
     />
   );
 }

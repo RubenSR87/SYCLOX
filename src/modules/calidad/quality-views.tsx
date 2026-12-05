@@ -14,16 +14,24 @@ import {
 import type { OrdenListadoItem } from '@/modules/produccion/orders-service';
 import { NewInspectionFormClient, QualityDetailClient } from './quality-client';
 
-export function QualityList({ ordenes, canCreate }: { ordenes: OrdenListadoItem[]; canCreate: boolean }) {
+export function QualityList({
+  ordenes,
+  canCreate,
+}: {
+  ordenes: OrdenListadoItem[];
+  canCreate: boolean;
+}) {
   return (
     <>
       <PageHeading
         title="Control de calidad"
         description="Consulta inspecciones por lote, regularizaciones, liberaciones y trazabilidad."
       >
-        {canCreate && <ButtonLink href="/calidad/inspecciones/nueva" icon={Plus} variant="primary">
-          Registrar inspección
-        </ButtonLink>}
+        {canCreate && (
+          <ButtonLink href="/calidad/inspecciones/nueva" icon={Plus} variant="primary">
+            Registrar inspección
+          </ButtonLink>
+        )}
       </PageHeading>
       <Panel
         title="Órdenes en seguimiento de calidad"
@@ -67,11 +75,13 @@ export function QualityList({ ordenes, canCreate }: { ordenes: OrdenListadoItem[
 
 export async function QualityDetail({ order, actor }: { order: OrdenListadoItem; actor: Actor }) {
   const query = new URLSearchParams({ ordenId: order.id });
-  const page = { pagina: 1, limite: 100 };
-  const [inspecciones, eventos] = await Promise.all([
-    listarInspecciones(actor, query, page).then((result) => result.items),
-    hasPermission(actor, 'trazabilidad.leer') ? trazabilidad(actor, query, page).then((result) => result.items) : [],
+  const [inspResult, eventos] = await Promise.all([
+    listarInspecciones(actor, query, { pagina: 1, limite: 20 }),
+    hasPermission(actor, 'trazabilidad.leer')
+      ? trazabilidad(actor, query, { pagina: 1, limite: 100 }).then((result) => result.items)
+      : [],
   ]);
+  const inspecciones = inspResult.items;
 
   return (
     <>
@@ -102,10 +112,13 @@ export async function QualityDetail({ order, actor }: { order: OrdenListadoItem;
         componenteId={order.componenteId}
         numeroParte={order.numeroParte}
         initialInspecciones={inspecciones}
+        initialTotalInspecciones={inspResult.meta.total}
         initialEventos={eventos}
         canTrace={hasPermission(actor, 'trazabilidad.leer')}
         canRelease={hasPermission(actor, 'calidad.liberar')}
         canRegularize={hasPermission(actor, 'calidad.regularizar')}
+        canReadCertificate={hasPermission(actor, 'calidad.certificados.leer')}
+        canUploadCertificate={hasPermission(actor, 'calidad.certificados.editar')}
       />
     </>
   );

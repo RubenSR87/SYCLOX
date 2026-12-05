@@ -31,6 +31,7 @@ export function ReceptionFormClient({
   const [cantidad, setCantidad] = useState(
     String(availableLotes[0]?.disponibles ?? 1),
   );
+  const availableLot = availableLotes.find((lot) => lot.liberacionId === liberacionId);
   const [referencia, setReferencia] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -39,6 +40,7 @@ export function ReceptionFormClient({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!canReceive || submitting || !availableLot) return;
     setSubmitting(true);
     setErrorMessage(null);
     setFeedback(null);
@@ -95,6 +97,11 @@ export function ReceptionFormClient({
             </h2>
           </div>
           <div className="panel-body">
+            {availableLotes.length === 0 ? (
+              <p className="muted small">
+                No existen lotes liberados con saldo disponible para recepción en esta orden.
+              </p>
+            ) : (
             <form
               className="stack"
               method="post"
@@ -127,6 +134,7 @@ export function ReceptionFormClient({
                     id="rec-cant"
                     type="number"
                     min={1}
+                    max={availableLot?.disponibles}
                     required
                     value={cantidad}
                     onChange={(e) => setCantidad(e.target.value)}
@@ -156,12 +164,13 @@ export function ReceptionFormClient({
               )}
 
               <div className="actions">
-                <button className="button button--primary" type="submit" disabled={submitting || !availableLotes.some((lot) => lot.liberacionId === liberacionId)}>
+                <button className="button button--primary" type="submit" disabled={submitting || !availableLot}>
                   <CheckCircle2 size={17} aria-hidden="true" />
                   {submitting ? 'Registrando recepción...' : 'Confirmar recepción'}
                 </button>
               </div>
             </form>
+            )}
           </div>
         </div>
         )}
@@ -171,6 +180,11 @@ export function ReceptionFormClient({
             <div className="panel-heading">
               <h2>Saldo por lote ({summary.lotes.length})</h2>
             </div>
+            {summary.lotes.length === 0 ? (
+              <div className="panel-body muted small">
+                Aún no hay lotes inspeccionados y liberados en esta orden.
+              </div>
+            ) : (
             <ul className="records">
               {summary.lotes.map((l) => (
                 <li key={l.loteCodigo}>
@@ -187,25 +201,64 @@ export function ReceptionFormClient({
                 </li>
               ))}
             </ul>
+            )}
           </div>
 
           <div className="panel">
             <div className="panel-heading">
-              <h2>Movimientos de recepción ({summary.recepciones.length})</h2>
+              <h2>
+                Movimientos de recepción ({summary.recepciones.length} /{' '}
+                {summary.totalRecepciones ?? summary.recepciones.length})
+              </h2>
             </div>
-            <ul className="records">
-              {summary.recepciones.map((r) => (
-                <li key={r.id}>
-                  <div className="record-copy">
-                    <strong className="code">
-                      {r.referencia} · {r.loteCodigo}
-                    </strong>
-                    <p>{r.recibidaEn.slice(0, 10)}</p>
+            {summary.recepciones.length === 0 ? (
+              <div className="panel-body muted small">
+                Sin movimientos de recepción interna registrados en esta orden.
+              </div>
+            ) : (
+              <>
+                <ul className="records">
+                  {summary.recepciones.map((r) => (
+                    <li key={r.id}>
+                      <div className="record-copy">
+                        <strong className="code">
+                          {r.referencia} · {r.loteCodigo}
+                        </strong>
+                        <p>{r.recibidaEn.slice(0, 10)}</p>
+                      </div>
+                      <Status tone="good">{r.cantidad} uds.</Status>
+                    </li>
+                  ))}
+                </ul>
+                {(summary.totalRecepciones ?? summary.recepciones.length) > summary.recepciones.length && (
+                  <div className="panel-body">
+                    <button
+                      type="button"
+                      className="button button--secondary"
+                      disabled={submitting}
+                      onClick={() => {
+                        void (async () => {
+                          setSubmitting(true);
+                          const next = await receptionPort.listarRecepciones(ordenId, {
+                            pagina: Math.floor(summary.recepciones.length / 20) + 1,
+                            limite: 20,
+                          });
+                          setSubmitting(false);
+                          if (next.ok) setSummary({
+                            ...next.data, recepciones: [...summary.recepciones, ...next.data.recepciones],
+                          });
+                        })();
+                      }}
+                    >
+                      Cargar más recepciones (
+                      {(summary.totalRecepciones ?? summary.recepciones.length) -
+                        summary.recepciones.length}{' '}
+                      restantes)
+                    </button>
                   </div>
-                  <Status tone="good">{r.cantidad} uds.</Status>
-                </li>
-              ))}
-            </ul>
+                )}
+              </>
+            )}
           </div>
         </div>
       </div>

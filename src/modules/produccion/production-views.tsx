@@ -314,6 +314,8 @@ export function ProgressView({
   maquinas,
   canAdjust,
   canReadOrder,
+  canCreateEvents,
+  canCreateProgress,
   initialOperacionId,
   actorId,
 }: {
@@ -332,6 +334,8 @@ export function ProgressView({
   maquinas: { id: string; nombre: string }[];
   canAdjust: boolean;
   canReadOrder: boolean;
+  canCreateEvents: boolean;
+  canCreateProgress: boolean;
   initialOperacionId?: string;
   actorId?: string;
 }) {
@@ -353,6 +357,8 @@ export function ProgressView({
         maquinas={maquinas}
         avances={avances}
         canAdjust={canAdjust}
+        canCreateEvents={canCreateEvents}
+        canCreateProgress={canCreateProgress}
         initialOperacionId={initialOperacionId}
         actorId={actorId}
       />

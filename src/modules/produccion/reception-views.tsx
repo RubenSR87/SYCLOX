@@ -17,6 +17,7 @@ export async function ReceptionView({ order, actor }: { order: OrdenListadoItem;
     lotes: result.meta.lotes,
     recepciones: result.items,
     totalRecepciones: result.meta.total,
+    resumenOrigen: result.meta.resumenOrigen,
   };
   const orderFlow = buildOrderFlowSteps({
     numeroOrden: order.numeroOrden,

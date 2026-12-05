@@ -5,11 +5,14 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
   ChevronDown,
   CircleAlert,
   ClipboardCheck,
   Coins,
   FileCheck2,
+  Globe,
   History,
   Send,
   Settings2,
@@ -20,9 +23,9 @@ import type { FormEvent } from 'react';
 import type { LineaCostoEntrada, PermisoCodigo, ResultadoCalculo, VersionCotizacionRecord } from '@/server/db/types';
 import { buildCommercialFlowSteps } from '@/modules/flujo/workflow-config';
 import { FlowStepper } from '@/ui/flow-stepper';
-import { Callout, DataCells, PageHeading, Panel, Status, type Tone } from '@/ui/primitives';
+import { ButtonLink, Callout, DataCells, PageHeading, Panel, Status, type Tone } from '@/ui/primitives';
 import { PdfDocumentsPanel } from './pdf-documents-panel';
-import type { CotizacionDetalle } from './quote-service';
+import type { CotizacionDetalle, PedidoAceptadoResumenCotizacion } from './quote-service';
 
 function formatMoney(value: string | null, moneda: string): string {
   if (value === null) return 'Pendiente';
@@ -54,6 +57,12 @@ export function QuoteEditor({
   componente,
   canEdit = true,
   canSendReview = true,
+  canDecide = false,
+  canPublish = false,
+  canRegisterOrderAcceptance = false,
+  canCreateProductionOrder = false,
+  pedidoAceptado = null,
+  solicitudOrigen = null,
   permisos = [],
 }: {
   cotizacion: CotizacionDetalle;
@@ -61,6 +70,12 @@ export function QuoteEditor({
   componente: { numeroParte: string; nombre: string; foto: string } | null;
   canEdit?: boolean;
   canSendReview?: boolean;
+  canDecide?: boolean;
+  canPublish?: boolean;
+  canRegisterOrderAcceptance?: boolean;
+  canCreateProductionOrder?: boolean;
+  pedidoAceptado?: PedidoAceptadoResumenCotizacion | null;
+  solicitudOrigen?: { id: string; codigo: string } | null;
   permisos?: readonly PermisoCodigo[];
 }) {
   const router = useRouter();
@@ -73,12 +88,17 @@ export function QuoteEditor({
   const [costos, setCostos] = useState<LineaCostoEntrada[]>(version.datos.costos);
   const [supuestosText, setSupuestosText] = useState(version.datos.supuestos.join('\n'));
   const [calculo, setCalculo] = useState<ResultadoCalculo>(version.calculo);
-  const [busy, setBusy] = useState<'calc' | 'save' | 'review' | null>(null);
+  const [busy, setBusy] = useState<'calc' | 'save' | 'review' | 'decide' | 'publish' | 'accept' | null>(null);
+  const [decisionMotivo, setDecisionMotivo] = useState('');
+  const [acceptedOrder, setAcceptedOrder] = useState<PedidoAceptadoResumenCotizacion | null>(pedidoAceptado);
   const [message, setMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const saveIdemRef = useRef<string | null>(null);
   const reviewIdemRef = useRef<string | null>(null);
+  const decideIdemRef = useRef<string | null>(null);
+  const publishIdemRef = useRef<string | null>(null);
+  const acceptIdemRef = useRef<string | null>(null);
 
   function buildDatosPayload() {
     return {
@@ -223,6 +243,109 @@ export function QuoteEditor({
     }
   }
 
+  async function handleDecide(resultado: 'aprobar' | 'observar' | 'rechazar') {
+    setBusy('decide');
+    setErrorMessage(null);
+    setMessage(null);
+    if (!decideIdemRef.current) decideIdemRef.current = crypto.randomUUID();
+    try {
+      const response = await fetch(
+        `/api/v1/cotizaciones/${cotizacion.id}/versiones/${version.id}/decisiones`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Idempotency-Key': decideIdemRef.current,
+          },
+          body: JSON.stringify({
+            resultado,
+            fechaConfirmada: resultado === 'aprobar' ? (fechaPropuesta || version.fechaPropuesta) : undefined,
+            motivo: decisionMotivo.trim() || undefined,
+          }),
+        },
+      );
+      const payload = (await response.json().catch(() => null)) as { detail?: string } | null;
+      if (!response.ok) {
+        setErrorMessage(payload?.detail ?? 'No se pudo registrar la decisión.');
+        return;
+      }
+      decideIdemRef.current = null;
+      setMessage(
+        resultado === 'aprobar'
+          ? `Versión ${version.numero} aprobada. Ya puedes publicarla al portal del cliente.`
+          : `Decisión (${resultado}) registrada en la versión ${version.numero}.`,
+      );
+      router.refresh();
+    } catch {
+      setErrorMessage('Error de conexión al decidir la versión.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handlePublish() {
+    setBusy('publish');
+    setErrorMessage(null);
+    setMessage(null);
+    if (!publishIdemRef.current) publishIdemRef.current = crypto.randomUUID();
+    try {
+      const response = await fetch(
+        `/api/v1/cotizaciones/${cotizacion.id}/versiones/${version.id}/publicaciones`,
+        {
+          method: 'POST',
+          headers: { 'Idempotency-Key': publishIdemRef.current },
+        },
+      );
+      const payload = (await response.json().catch(() => null)) as { detail?: string } | null;
+      if (!response.ok) {
+        setErrorMessage(payload?.detail ?? 'No se pudo publicar la cotización.');
+        return;
+      }
+      publishIdemRef.current = null;
+      setMessage(`Versión ${version.numero} publicada en el portal del cliente.`);
+      router.refresh();
+    } catch {
+      setErrorMessage('Error de conexión al publicar la cotización.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handleRegisterAcceptance() {
+    setBusy('accept');
+    setErrorMessage(null);
+    setMessage(null);
+    if (!acceptIdemRef.current) acceptIdemRef.current = crypto.randomUUID();
+    try {
+      const response = await fetch(`/api/v1/cotizaciones/${cotizacion.id}/pedidos-aceptados`, {
+        method: 'POST',
+        headers: { 'Idempotency-Key': acceptIdemRef.current },
+      });
+      const payload = (await response.json().catch(() => null)) as {
+        detail?: string;
+        data?: { pedido: { id: string; referencia: string; fechaAceptacion: string; items: { cantidad: number }[] } };
+      } | null;
+      if (!response.ok || !payload?.data?.pedido) {
+        setErrorMessage(payload?.detail ?? 'No se pudo registrar la aceptación del cliente.');
+        return;
+      }
+      acceptIdemRef.current = null;
+      const p = payload.data.pedido;
+      setAcceptedOrder({
+        id: p.id,
+        referencia: p.referencia,
+        fechaAceptacion: p.fechaAceptacion,
+        saldoParaOrden: p.items.reduce((sum, i) => sum + i.cantidad, 0),
+      });
+      setMessage(`Pedido ${p.referencia} habilitado para Planeamiento PCP.`);
+      router.refresh();
+    } catch {
+      setErrorMessage('Error de conexión al registrar aceptación.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
   function updateLineCost(index: number, nextCost: string) {
     saveIdemRef.current = null;
     setCostos((prev) =>
@@ -238,6 +361,8 @@ export function QuoteEditor({
         activeStepId: 'cotizaciones',
         permisos,
         cotizacionCodigo: cotizacion.codigo,
+        solicitudId: solicitudOrigen?.id,
+        solicitudCodigo: solicitudOrigen?.codigo,
       })
     : { steps: [], previous: null, next: null };
 
@@ -544,6 +669,109 @@ export function QuoteEditor({
                   </button>
                 )}
 
+                {!canDecide && version.estado === 'pendiente_revision' && !isHistoricalView && (
+                  <Callout title="En espera de aprobación comercial" icon={CircleAlert}>
+                    Esta versión ya fue enviada a revisión. <strong>Dirección (Javier)</strong> o un{' '}
+                    <strong>Revisor Comercial</strong> debe aprobarla primero; una vez aprobada, tanto Dirección como <strong>Comercial (Cesia)</strong> podrán publicarla al cliente.
+                  </Callout>
+                )}
+
+                {canDecide && version.estado === 'pendiente_revision' && !isHistoricalView && (
+                  <div className="stack" style={{ paddingTop: '6px', borderTop: '1px solid var(--line)' }}>
+                    <div className="field">
+                      <label htmlFor="dec-motivo">Observación o motivo (obligatorio si observas/rechazas)</label>
+                      <input
+                        id="dec-motivo"
+                        value={decisionMotivo}
+                        onChange={(e) => {
+                          decideIdemRef.current = null;
+                          setDecisionMotivo(e.target.value);
+                        }}
+                        placeholder="Ej. Condiciones aprobadas según tarifa vigente"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      className="button button--primary"
+                      disabled={busy !== null}
+                      onClick={() => void handleDecide('aprobar')}
+                    >
+                      <CheckCircle2 size={17} aria-hidden="true" />
+                      {busy === 'decide' ? 'Procesando...' : 'Aprobar versión'}
+                    </button>
+                    <div className="actions">
+                      <button
+                        type="button"
+                        className="button button--secondary"
+                        disabled={busy !== null || !decisionMotivo.trim()}
+                        onClick={() => void handleDecide('observar')}
+                      >
+                        Observar
+                      </button>
+                      <button
+                        type="button"
+                        className="button button--quiet"
+                        disabled={busy !== null || !decisionMotivo.trim()}
+                        onClick={() => void handleDecide('rechazar')}
+                      >
+                        Rechazar
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {canPublish &&
+                  version.estado === 'aprobada' &&
+                  cotizacion.versionPublicadaId !== version.id &&
+                  !isHistoricalView && (
+                    <button
+                      type="button"
+                      className="button button--primary"
+                      disabled={busy !== null}
+                      onClick={() => void handlePublish()}
+                    >
+                      <Globe size={17} aria-hidden="true" />
+                      {busy === 'publish' ? 'Publicando...' : 'Publicar oferta al portal cliente'}
+                    </button>
+                  )}
+
+                {cotizacion.versionPublicadaId === version.id && (
+                  acceptedOrder ? (
+                    <div className="stack">
+                      <Callout
+                        title={`Propuesta aceptada · ${acceptedOrder.referencia}`}
+                        tone="good"
+                        icon={CheckCircle2}
+                      >
+                        Aceptada el {acceptedOrder.fechaAceptacion}. Saldo pendiente para emitir orden:{' '}
+                        {acceptedOrder.saldoParaOrden} uds.
+                      </Callout>
+                      {canCreateProductionOrder && (
+                        <ButtonLink href="/produccion/nueva-orden" variant="primary" icon={ArrowRight}>
+                          Siguiente: Emitir orden en Planeamiento
+                        </ButtonLink>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="stack">
+                      <Callout title="Oferta publicada en Portal cliente" icon={Globe}>
+                        El cliente ya puede revisar la propuesta, descargar la Boleta PDF y aceptarla desde su portal para habilitar Planeamiento.
+                      </Callout>
+                      {canRegisterOrderAcceptance && (
+                        <button
+                          type="button"
+                          className="button button--secondary"
+                          disabled={busy !== null}
+                          onClick={() => void handleRegisterAcceptance()}
+                        >
+                          <CheckCircle2 size={17} aria-hidden="true" />
+                          {busy === 'accept' ? 'Habilitando...' : 'Registrar aceptación del cliente'}
+                        </button>
+                      )}
+                    </div>
+                  )
+                )}
+
                 {canEdit && !isHistoricalView && (
                   <button
                     type="submit"
@@ -558,7 +786,7 @@ export function QuoteEditor({
                   </button>
                 )}
 
-                {!canEdit && !canSendReview && (
+                {!canEdit && !canSendReview && !canDecide && !canPublish && (
                   <p className="small muted">
                     Modo consulta: tu perfil permite revisar cifras e historial comercial, sin editar versiones ni enviar a revisión.
                   </p>

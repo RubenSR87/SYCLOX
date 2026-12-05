@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { PermisoCodigo } from '@/server/db/types';
-import { buildOrderFlowSteps } from '@/modules/flujo/workflow-config';
+import { buildOperationalStageFlow, buildOrderFlowSteps } from '@/modules/flujo/workflow-config';
 import { FlowStepper } from '@/ui/flow-stepper';
 import {
   ArrowLeft,
@@ -30,10 +30,16 @@ import { OrderFormClient } from './order-form-client';
 export function OrderForm({
   order,
   pedidos,
+  permisos = [],
 }: {
   order?: OrdenListadoItem;
   pedidos: PedidoAceptadoResumen[];
+  permisos?: readonly PermisoCodigo[];
 }) {
+  const stageFlow = !order && permisos.length > 0
+    ? buildOperationalStageFlow({ activeStageId: 'planeamiento', permisos })
+    : null;
+
   return (
     <>
       <PageHeading
@@ -48,6 +54,16 @@ export function OrderForm({
           Volver
         </ButtonLink>
       </PageHeading>
+      {stageFlow && stageFlow.steps.length > 0 && (
+        <FlowStepper
+          eyebrow="Flujo operativo HANEX"
+          title="Emisión de orden y paso a programación"
+          steps={stageFlow.steps}
+          previous={stageFlow.previous}
+          next={stageFlow.next}
+          compact
+        />
+      )}
       <Panel title="Datos de orden" icon={ClipboardList}>
         <div className="panel-body">
           <OrderFormClient order={order} pedidos={pedidos} />

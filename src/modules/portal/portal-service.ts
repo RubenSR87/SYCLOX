@@ -1,7 +1,9 @@
 import type { Actor } from '@/server/auth/actor';
+import { crearPedidoAceptadoDesdeCotizacion } from '@/modules/comercial/quote-service';
 import { requirePermission } from '@/server/auth/guards';
 import { readState } from '@/server/db/storage';
 import type { CotizacionPublica, PedidoAceptadoRecord, SycloxDatabase } from '@/server/db/types';
+import { hashPayload, runIdempotentTransaction } from '@/server/http/idempotency';
 import { DomainError } from '@/server/http/problem';
 import { paginateSlice, type PaginationMeta, type PaginationParams } from '@/server/http/response';
 
@@ -202,4 +204,144 @@ export async function obtenerPedidoPortal(
     cantidadTotal: pedido.items.reduce((acc, item) => acc + item.cantidad, 0),
     entregas,
   };
+}
+
+export interface AceptacionCotizacionPortal {
+  cotizacionId: string;
+  pedidoId: string;
+  referencia: string;
+  estado: EstadoPedidoPublico;
+  fechaAceptacion: string;
+}
+
+export async function listarAceptacionesCotizacionesPortal(
+  actor: Actor,
+): Promise<Record<string, AceptacionCotizacionPortal>> {
+  const empresaId = assertClienteActor(actor);
+  requirePermission(actor, 'portal.cotizaciones.leer');
+
+  const db = await readState();
+  const result: Record<string, AceptacionCotizacionPortal> = {};
+
+  for (const cot of db.cotizaciones) {
+    if (cot.empresaId !== empresaId || !cot.versionPublicadaId) continue;
+    const versionIds = new Set(
+      db.versionesCotizacion.filter((v) => v.cotizacionId === cot.id).map((v) => v.id),
+    );
+    const pedido =
+      db.pedidosAceptados.find(
+        (p) => p.empresaId === empresaId && p.versionCotizacionId === cot.versionPublicadaId,
+      ) ??
+      db.pedidosAceptados.find(
+        (p) =>
+          p.empresaId === empresaId &&
+          p.versionCotizacionId !== null &&
+          versionIds.has(p.versionCotizacionId),
+      );
+    if (!pedido) continue;
+    result[cot.id] = {
+      cotizacionId: cot.id,
+      pedidoId: pedido.id,
+      referencia: pedido.referencia,
+      estado: derivePedidoPublicoEstado(db, pedido),
+      fechaAceptacion: pedido.fechaAceptacion,
+    };
+  }
+
+  return result;
+}
+
+export async function obtenerAceptacionCotizacionPortal(
+  actor: Actor,
+  cotizacionIdOrCodigo: string,
+): Promise<AceptacionCotizacionPortal | null> {
+  const map = await listarAceptacionesCotizacionesPortal(actor);
+  if (map[cotizacionIdOrCodigo]) return map[cotizacionIdOrCodigo];
+
+  const db = await readState();
+  const cot = db.cotizaciones.find(
+    (c) =>
+      c.empresaId === actor.empresaId &&
+      c.codigo.toUpperCase() === cotizacionIdOrCodigo.trim().toUpperCase(),
+  );
+  return cot ? map[cot.id] ?? null : null;
+}
+
+export async function aceptarCotizacionPortal(
+  actor: Actor,
+  cotizacionIdOrCodigo: string,
+  idempotencyKey: string | null,
+): Promise<{ status: number; data: { pedido: PedidoPublicoResumen; yaAceptada: boolean } }> {
+  const empresaId = assertClienteActor(actor);
+  requirePermission(actor, 'portal.cotizaciones.leer');
+  requirePermission(actor, 'portal.pedidos.leer');
+
+  const preDb = await readState();
+  const preCot =
+    preDb.cotizaciones.find((c) => c.id === cotizacionIdOrCodigo) ??
+    preDb.cotizaciones.find(
+      (c) => c.codigo.toUpperCase() === cotizacionIdOrCodigo.trim().toUpperCase(),
+    );
+  if (!preCot || preCot.empresaId !== empresaId || !preCot.versionPublicadaId) {
+    throw new DomainError({
+      status: 404,
+      code: 'RECURSO_NO_DISPONIBLE',
+      detail: 'La cotización publicada no está disponible para tu empresa.',
+    });
+  }
+
+  return runIdempotentTransaction({
+    actorId: actor.usuarioId,
+    ambito: actor.ambito,
+    method: 'POST',
+    resourceKey: `/api/v1/portal/cotizaciones/${preCot.id}/aceptar`,
+    idempotencyKey,
+    payloadHash: hashPayload({ cotizacionId: preCot.id, empresaId }),
+    execute: (db) => {
+      const cot = db.cotizaciones.find((c) => c.id === preCot.id);
+      if (!cot || cot.empresaId !== empresaId || !cot.versionPublicadaId) {
+        throw new DomainError({
+          status: 404,
+          code: 'RECURSO_NO_DISPONIBLE',
+          detail: 'La cotización publicada no está disponible para tu empresa.',
+        });
+      }
+
+      const pub = db.publicacionesCotizacion.find(
+        (p) => p.cotizacionId === cot.id && p.versionId === cot.versionPublicadaId && p.activa,
+      );
+      const version = db.versionesCotizacion.find(
+        (v) => v.id === cot.versionPublicadaId && v.cotizacionId === cot.id,
+      );
+      if (!pub || !version) {
+        throw new DomainError({
+          status: 404,
+          code: 'RECURSO_NO_DISPONIBLE',
+          detail: 'La cotización aún no cuenta con una publicación activa.',
+        });
+      }
+
+      const { pedido, yaExistia } = crearPedidoAceptadoDesdeCotizacion(
+        db,
+        cot,
+        version,
+        pub,
+        actor.usuarioId,
+      );
+
+      return {
+        status: yaExistia ? 200 : 201,
+        data: {
+          pedido: {
+            id: pedido.id,
+            referencia: pedido.referencia,
+            estado: derivePedidoPublicoEstado(db, pedido),
+            fechaAprobada: pedido.fechaAprobada,
+            cantidadTotal: pedido.items.reduce((acc, item) => acc + item.cantidad, 0),
+          },
+          yaAceptada: yaExistia,
+        },
+      };
+    },
+  });
 }

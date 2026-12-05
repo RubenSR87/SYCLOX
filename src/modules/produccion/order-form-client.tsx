@@ -1,10 +1,10 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { ClipboardList, Save } from 'lucide-react';
+import { ArrowRight, ClipboardList, Save } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Callout } from '@/ui/primitives';
+import { ButtonLink, Callout } from '@/ui/primitives';
 import { createHttpOrdersPort } from './orders-port';
 import type { OrdenListadoItem, PedidoAceptadoResumen } from './orders-service';
 
@@ -41,6 +41,7 @@ export function OrderFormClient({
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [createdOrderNumero, setCreatedOrderNumero] = useState<string | null>(null);
   const idempotencyKeyRef = useRef<string | null>(null);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -98,6 +99,7 @@ export function OrderFormClient({
     }
 
     idempotencyKeyRef.current = null;
+    setCreatedOrderNumero(result.data.numeroOrden);
     setSuccessMessage(
       `Orden ${result.data.numeroOrden} creada con saldo ${result.data.saldo} uds. (integrada por puerto de ordenes).`,
     );
@@ -106,6 +108,11 @@ export function OrderFormClient({
 
   return (
     <div className="stack">
+      {!isEditing && pedidos.length === 0 && (
+        <Callout title="Sin pedidos aceptados con saldo disponible" tone="warning" icon={ClipboardList}>
+          Todas las referencias aceptadas ya cuentan con órdenes de fabricación que cubren su saldo. Las nuevas referencias aparecen automáticamente cuando el cliente acepta una cotización publicada en el Portal (o Comercial registra su aceptación).
+        </Callout>
+      )}
       {order && !editable && (
         <Callout title="Edición restringida al estado pendiente" tone="warning" icon={ClipboardList}>
           Esta orden se encuentra en estado <strong>{order.estado}</strong>. Para reprogramar o ajustar avances usa las vistas de programación o planta.
@@ -155,12 +162,17 @@ export function OrderFormClient({
                     }
                   }}
                   required
+                  disabled={pedidos.length === 0}
                 >
-                  {pedidos.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.referencia} · {p.empresaNombre}
-                    </option>
-                  ))}
+                  {pedidos.length === 0 ? (
+                    <option value="">Sin referencias pendientes</option>
+                  ) : (
+                    pedidos.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.referencia} · {p.empresaNombre}
+                      </option>
+                    ))
+                  )}
                 </select>
               </div>
               <div className="field">
@@ -175,12 +187,17 @@ export function OrderFormClient({
                     if (nextItem) setCantidad(String(nextItem.saldoParaOrden));
                   }}
                   required
+                  disabled={!selectedPedido || selectedPedido.items.length === 0}
                 >
-                  {(selectedPedido?.items ?? []).map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.numeroParte} · {item.componenteNombre} (Saldo: {item.saldoParaOrden})
-                    </option>
-                  ))}
+                  {!selectedPedido || selectedPedido.items.length === 0 ? (
+                    <option value="">Sin ítems disponibles</option>
+                  ) : (
+                    selectedPedido.items.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.numeroParte} · {item.componenteNombre} (Saldo: {item.saldoParaOrden})
+                      </option>
+                    ))
+                  )}
                 </select>
               </div>
             </>
@@ -236,16 +253,29 @@ export function OrderFormClient({
           </p>
         )}
         {successMessage && (
-          <p className="form-feedback" role="status">
-            {successMessage}
-          </p>
+          <div className="stack">
+            <p className="form-feedback" role="status">
+              {successMessage}
+            </p>
+            {createdOrderNumero && (
+              <div className="actions">
+                <ButtonLink
+                  href={`/produccion/${createdOrderNumero}/programacion`}
+                  variant="primary"
+                  icon={ArrowRight}
+                >
+                  Siguiente: Programar operaciones y asignar operario
+                </ButtonLink>
+              </div>
+            )}
+          </div>
         )}
 
         <div className="actions form-actions">
           <button
             className="button button--primary"
             type="submit"
-            disabled={submitting || !editable}
+            disabled={submitting || !editable || (!isEditing && pedidos.length === 0)}
           >
             <Save size={17} aria-hidden="true" />
             {submitting

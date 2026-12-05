@@ -426,6 +426,8 @@ async function runPortContractChecks() {
   }
   const matPerms = permMod.getPermissionsMapForProfile('materiales_logistica');
   assert.ok(matPerms.includes('materiales.consumos.ajustar'));
+  const comPerms = permMod.getPermissionsMapForProfile('comercial');
+  assert.ok(comPerms.includes('cotizaciones.publicar'));
 
   console.log('✓ Contratos y adaptadores sintéticos A1-01 a A4-01 verificados');
 }
@@ -763,7 +765,139 @@ async function runBrowserRouteChecks() {
       403,
     );
 
-    console.log('✓ Rutas SSR, aislamiento por URL directa, /modulos, HU19, certificados, PDFs y Fases 5-7 verificados');
+    // E2E Completo: Cotizar -> Enviar a revisión -> Aprobar -> Publicar -> Cliente Acepta -> PCP (Karen) sin botón 403 emite orden -> Recepción muestra origen
+    const createCotRes = await admin.json('/api/v1/cotizaciones', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Idempotency-Key': randomUUID(),
+      },
+      body: JSON.stringify({
+        origen: { tipo: 'solicitud', solicitudId: 'sol-demo-a1' },
+        fechaPropuesta: '2026-12-22',
+        datos: {
+          cantidad: 15,
+          moneda: 'USD',
+          margenPct: '20',
+          costos: [
+            {
+              clase: 'material',
+              concepto: 'Bronce SAE 660',
+              unidad: 'ud',
+              cantidadPorUnidad: '1',
+              costoUnitario: '120.00',
+            },
+          ],
+          supuestos: ['Prueba E2E completa'],
+        },
+      }),
+    });
+    assert.equal(createCotRes.response.status, 201);
+    const e2eCot = createCotRes.body.data.cotizacion;
+    const e2eVer = createCotRes.body.data.version;
+
+    const sendRevRes = await admin.json(
+      `/api/v1/cotizaciones/${e2eCot.id}/versiones/${e2eVer.id}/envios-a-revision`,
+      {
+        method: 'POST',
+        headers: { 'Idempotency-Key': randomUUID() },
+      },
+    );
+    assert.equal(sendRevRes.response.status, 201);
+
+    const decideRes = await admin.json(
+      `/api/v1/cotizaciones/${e2eCot.id}/versiones/${e2eVer.id}/decisiones`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': randomUUID(),
+        },
+        body: JSON.stringify({
+          resultado: 'aprobar',
+          fechaConfirmada: '2026-12-22',
+          motivo: 'Aprobación E2E',
+        }),
+      },
+    );
+    assert.equal(decideRes.response.status, 201);
+    assert.equal(decideRes.body.data.estado, 'aprobada');
+
+    // Flujo comercial guiado Paso 2 -> Paso 3 + publicación directa desde perfil comercial (Cesia)
+    const solListHtml = await (await comercialUser.fetch('/comercial/solicitudes')).text();
+    assert.ok(solListHtml.includes('Selecciona una solicitud'), 'Paso 2 debe bloquear salto sin elegir solicitud');
+    const solDetailHtml = await (await comercialUser.fetch('/comercial/solicitudes/sol-demo-a1')).text();
+    assert.ok(solDetailHtml.includes('/comercial/cotizaciones?solicitud=sol-demo-a1'), 'Resumen de solicitud debe desbloquear Paso 3 filtrado');
+    const quotesFilteredHtml = await (await comercialUser.fetch('/comercial/cotizaciones?solicitud=sol-demo-a1')).text();
+    assert.ok(quotesFilteredHtml.includes(e2eCot.codigo), 'Paso 3 debe mostrar la cotización interna de la solicitud seleccionada');
+    assert.ok(quotesFilteredHtml.includes('Publicar al cliente'), 'Paso 3 debe ofrecer publicación directa cuando está aprobada');
+
+    const publishRes = await comercialUser.json(
+      `/api/v1/cotizaciones/${e2eCot.id}/versiones/${e2eVer.id}/publicaciones`,
+      {
+        method: 'POST',
+        headers: { 'Idempotency-Key': randomUUID() },
+      },
+    );
+    assert.equal(publishRes.response.status, 201);
+
+    const portalPublishedHtml = await (await clientUser.fetch(`/portal/cotizaciones/${e2eCot.id}`)).text();
+    assert.ok(portalPublishedHtml.includes('Aceptar propuesta'));
+    assert.ok(portalPublishedHtml.includes('/portal/pedidos'));
+
+    const acceptPortalRes = await clientUser.json(
+      `/api/v1/portal/cotizaciones/${e2eCot.id}/aceptar`,
+      {
+        method: 'POST',
+        headers: { 'Idempotency-Key': randomUUID() },
+      },
+    );
+    assert.equal(acceptPortalRes.response.status, 201);
+    const e2ePedido = acceptPortalRes.body.data.pedido;
+
+    const portalPedidosHtml = await (await clientUser.fetch('/portal/pedidos')).text();
+    assert.ok(portalPedidosHtml.includes(e2ePedido.referencia));
+
+    const pcpUser = new CookieClient();
+    const pcpLogin = await pcpUser.json('/api/auth/sign-in/email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'demo.planeamiento_pcp@hanex.example', password: demoPassword }),
+    });
+    assert.equal(pcpLogin.response.status, 200);
+    const pcpProdHtml = await (await pcpUser.fetch('/produccion')).text();
+    assert.ok(!pcpProdHtml.includes('/produccion/planta'), 'Karen/PCP no debe ver enlace 403 a planta');
+    const pcpNewOrderHtml = await (await pcpUser.fetch('/produccion/nueva-orden')).text();
+    assert.ok(pcpNewOrderHtml.includes(e2ePedido.referencia), 'Nueva orden debe listar el pedido aceptado por el cliente');
+
+    const pcpPedidosRes = await pcpUser.json(`/api/v1/pedidos-aceptados?q=${encodeURIComponent(e2ePedido.referencia)}`);
+    assert.equal(pcpPedidosRes.response.status, 200);
+    const pedMatch = pcpPedidosRes.body.data.find((p) => p.id === e2ePedido.id);
+    assert.ok(pedMatch && pedMatch.items.length === 1);
+
+    const createOpRes = await pcpUser.json('/api/v1/ordenes', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Idempotency-Key': randomUUID(),
+      },
+      body: JSON.stringify({
+        pedidoId: pedMatch.id,
+        pedidoItemId: pedMatch.items[0].id,
+        componenteId: pedMatch.items[0].componenteId,
+        cantidad: 15,
+        fechaRequerida: '2026-12-22',
+        prioridad: 'alta',
+      }),
+    });
+    assert.equal(createOpRes.response.status, 201);
+    const newOp = createOpRes.body.data;
+
+    const recepcionesIndexHtml = await (await materiales.fetch('/produccion/recepciones')).text();
+    assert.ok(recepcionesIndexHtml.includes('¿De dónde salen los lotes y saldos disponibles?'));
+    assert.ok(recepcionesIndexHtml.includes(newOp.numeroOrden));
+
+    console.log('✓ Rutas SSR, aislamiento por URL directa, /modulos, HU19, certificados, PDFs, Fases 5-7 y flujo E2E completo verificados');
   } finally {
     server.kill();
     await new Promise((resolve) => {

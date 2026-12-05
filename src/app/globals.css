@@ -536,6 +536,19 @@ a.flow-step-link:hover {
   background: #f4fbf6;
 }
 
+.flow-step[data-locked='true'] .flow-step-link {
+  opacity: 0.56;
+  background: #f6f7f9;
+  cursor: not-allowed;
+}
+
+.flow-bar-next-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 .flow-step-num {
   width: 26px;
   height: 26px;

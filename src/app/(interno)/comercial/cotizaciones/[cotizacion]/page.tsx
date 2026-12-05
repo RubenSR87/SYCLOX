@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import { QuoteEditor } from '@/modules/comercial/quote-editor';
 import {
   obtenerCotizacion,
+  obtenerPedidoAceptadoDeCotizacion,
   obtenerVersionCotizacion,
 } from '@/modules/comercial/quote-service';
 import { hasPermission, requireInternalPageAccess } from '@/server/auth/guards';
@@ -30,12 +31,17 @@ export default async function QuotePage({
     const version = await obtenerVersionCotizacion(actor, cotizacion.id, targetVersionId);
 
     const db = await readState();
-    const compId =
-      cotizacion.origen.tipo === 'componente'
-        ? cotizacion.origen.componenteId
-        : cotizacion.origen.componenteId;
+    const rawCot = db.cotizaciones.find((c) => c.id === cotizacion.id);
+    const pedidoAceptado = rawCot ? obtenerPedidoAceptadoDeCotizacion(db, rawCot) : null;
+    const cotOrigin = cotizacion.origen;
+    const reqOrigin =
+      cotOrigin.tipo === 'solicitud'
+        ? db.solicitudes.find((s) => s.id === cotOrigin.solicitudId)
+        : undefined;
+    const solicitudOrigen = reqOrigin ? { id: reqOrigin.id, codigo: reqOrigin.codigo } : null;
+    const compId = cotOrigin.componenteId;
     const comp = compId ? db.componentes.find((c) => c.id === compId) : undefined;
-    return { cotizacion, version, comp };
+    return { cotizacion, version, comp, pedidoAceptado, solicitudOrigen };
   }
 
   let loaded: Awaited<ReturnType<typeof loadQuoteData>>;
@@ -63,6 +69,12 @@ export default async function QuotePage({
       }
       canEdit={hasPermission(actor, 'cotizaciones.editar')}
       canSendReview={hasPermission(actor, 'cotizaciones.enviar_revision')}
+      canDecide={hasPermission(actor, 'cotizaciones.decidir')}
+      canPublish={hasPermission(actor, 'cotizaciones.publicar')}
+      canRegisterOrderAcceptance={hasPermission(actor, 'pedidos.registrar')}
+      canCreateProductionOrder={hasPermission(actor, 'ordenes.crear')}
+      pedidoAceptado={loaded.pedidoAceptado}
+      solicitudOrigen={loaded.solicitudOrigen}
       permisos={actor.permisos}
     />
   );

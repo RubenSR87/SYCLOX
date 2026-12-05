@@ -291,18 +291,94 @@ export async function listarRecepciones(actor: Actor, key: string, pagination: P
   const db = await readState();
   const order = requireScopedOrder(db, actor, key);
   const rows = (db.recepciones ?? []).filter((row) => row.ordenId === order.id);
-  const lotes = (db.liberaciones ?? []).filter((row) => row.ordenId === order.id).map((row) => {
+  const orderInspections = db.inspecciones.filter((item) => item.ordenId === order.id);
+  const orderReleases = (db.liberaciones ?? []).filter((row) => row.ordenId === order.id);
+  const userName = (id: string) => db.usuarios.find((u) => u.id === id)?.nombre ?? id;
+
+  const lotes = orderReleases.map((row) => {
     const inspection = db.inspecciones.find((item) => item.id === row.inspeccionId)!;
     const recibidas = sum(rows.filter((item) => item.liberacionId === row.id));
     const bloqueado = inspection.resultadoEfectivo !== 'conforme';
     return {
-      liberacionId: row.id, inspeccionId: row.inspeccionId, loteCodigo: row.loteCodigo,
-      resultadoEfectivo: inspection.resultadoEfectivo, inspeccionadas: inspection.cantidadInspeccionada ?? 0,
-      liberadas: row.cantidad, recibidas, disponibles: bloqueado ? 0 : row.cantidad - recibidas, bloqueado,
+      liberacionId: row.id,
+      inspeccionId: row.inspeccionId,
+      loteCodigo: row.loteCodigo,
+      resultadoEfectivo: inspection.resultadoEfectivo,
+      inspeccionadas: inspection.cantidadInspeccionada ?? 0,
+      liberadas: row.cantidad,
+      recibidas,
+      disponibles: bloqueado ? 0 : row.cantidad - recibidas,
+      bloqueado,
+      liberadoPorNombre: userName(row.actorId),
+      liberadoEn: row.creadaEn.slice(0, 10),
+      inspeccionadoPorNombre: userName(inspection.responsableId),
+      inspeccionFecha: inspection.fecha,
     };
   });
   const { items, meta } = paginateSlice(rows, pagination);
-  return { items, meta: { ...meta, lotes, versionOrden: order.version } };
+  return {
+    items,
+    meta: {
+      ...meta,
+      lotes,
+      versionOrden: order.version,
+      resumenOrigen: {
+        estadoOrden: order.estado,
+        completadas: Math.max(0, order.cantidad - order.saldo),
+        cantidad: order.cantidad,
+        totalInspecciones: orderInspections.length,
+        totalLiberaciones: orderReleases.length,
+      },
+    },
+  };
+}
+
+export interface ResumenRecepcionListaOrden {
+  lotesLiberados: number;
+  unidadesDisponibles: number;
+  unidadesRecibidas: number;
+  totalInspecciones: number;
+  ultimoLiberadorNombre: string | null;
+}
+
+export async function listarResumenRecepcionesPorOrden(
+  actor: Actor,
+  ordenIds: readonly string[],
+): Promise<Record<string, ResumenRecepcionListaOrden>> {
+  requirePermission(actor, 'produccion.recepciones.leer');
+  const db = await readState();
+  const requested = new Set(ordenIds);
+  const summary: Record<string, ResumenRecepcionListaOrden> = {};
+
+  for (const order of db.ordenes) {
+    if (!requested.has(order.id) || !canAccessEmpresa(actor, order.empresaId)) continue;
+    const releasesOrder = (db.liberaciones ?? []).filter((r) => r.ordenId === order.id);
+    const receptionsOrder = (db.recepciones ?? []).filter((r) => r.ordenId === order.id);
+    const inspectionsOrder = db.inspecciones.filter((i) => i.ordenId === order.id);
+
+    let unidadesDisponibles = 0;
+    for (const rel of releasesOrder) {
+      const insp = db.inspecciones.find((i) => i.id === rel.inspeccionId);
+      if (!insp || insp.resultadoEfectivo !== 'conforme') continue;
+      const recibidasRel = sum(receptionsOrder.filter((rec) => rec.liberacionId === rel.id));
+      unidadesDisponibles += Math.max(0, rel.cantidad - recibidasRel);
+    }
+
+    const lastRelease = releasesOrder[releasesOrder.length - 1];
+    const ultimoLiberadorNombre = lastRelease
+      ? db.usuarios.find((u) => u.id === lastRelease.actorId)?.nombre ?? lastRelease.actorId
+      : null;
+
+    summary[order.id] = {
+      lotesLiberados: releasesOrder.length,
+      unidadesDisponibles,
+      unidadesRecibidas: sum(receptionsOrder),
+      totalInspecciones: inspectionsOrder.length,
+      ultimoLiberadorNombre,
+    };
+  }
+
+  return summary;
 }
 
 export async function registrarRecepcion(actor: Actor, orderKey: string, input: Record<string, unknown>, key: string) {

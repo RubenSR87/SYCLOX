@@ -25,6 +25,7 @@ export function QuoteDraftCreateClient({
     empresaNombre: string;
     cantidad: number;
     descripcion: string;
+    referencia?: string | null;
   }[];
 }) {
   const router = useRouter();
@@ -59,6 +60,8 @@ export function QuoteDraftCreateClient({
   const idempotencyKeyRef = useRef<string | null>(null);
 
   const qtyNum = Math.max(1, Number(cantidad) || 0);
+  const selectedSol =
+    origenTipo === 'solicitud' ? solicitudes.find((s) => s.id === solicitudId) : undefined;
   const unitCost =
     (Number(costoMaterial) || 0) + (Number(costoProceso) || 0) + (Number(costoOtros) || 0);
   const unitPrice = unitCost * (1 + (Number(margenPct) || 0) / 100);
@@ -374,16 +377,6 @@ export function QuoteDraftCreateClient({
                     />
                   </div>
 
-                  <div className="field">
-                    <label htmlFor="cot-ref">Referencia manual de EMITE</label>
-                    <input
-                      id="cot-ref"
-                      value={referenciaEmite}
-                      placeholder="Opcional cuando existe antecedente"
-                      onChange={(e) => setReferenciaEmite(e.target.value)}
-                    />
-                  </div>
-
                   <div className="field field--wide">
                     <label htmlFor="cot-supuestos">Supuestos iniciales</label>
                     <textarea
@@ -394,6 +387,29 @@ export function QuoteDraftCreateClient({
                     />
                   </div>
                 </div>
+
+                <details className="panel" style={{ padding: '12px 14px' }}>
+                  <summary style={{ cursor: 'pointer', fontWeight: 600 }}>
+                    Vincular referencia externa (O/C cliente o EMITE · opcional)
+                  </summary>
+                  <div className="field" style={{ marginTop: '10px' }}>
+                    <label htmlFor="cot-ref">Referencia externa / O/C / EMITE (opcional)</label>
+                    <input
+                      id="cot-ref"
+                      value={referenciaEmite}
+                      placeholder={
+                        selectedSol?.referencia
+                          ? `Ej. ${selectedSol.referencia} o EMITE-2026-901`
+                          : 'Opcional · ej. OC-2026-014 o EMITE-2026-901'
+                      }
+                      onChange={(e) => setReferenciaEmite(e.target.value)}
+                    />
+                    <small className="muted">
+                      Déjalo vacío si esta cotización nace en SYCLOX. Llénalo solo si necesitas vincular una Orden de Compra externa o un código previo de EMITE.
+                    </small>
+                  </div>
+                </details>
+
                 <p className="small muted">
                   Al guardar el borrador v1 se abrirá la vista completa donde podrás recalcular, enviar a revisión y descargar automáticamente la Boleta / Cotización PDF.
                 </p>

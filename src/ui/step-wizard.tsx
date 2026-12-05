@@ -2,7 +2,7 @@
 
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
 import { useState } from 'react';
-import type { KeyboardEvent, ReactNode } from 'react';
+import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
 
 export interface WizardStep {
   id: string;
@@ -52,7 +52,9 @@ export function StepWizard({
     setStepIndex(targetIndex);
   }
 
-  function handleNext() {
+  function handleNext(event?: MouseEvent<HTMLButtonElement>) {
+    event?.preventDefault();
+    event?.stopPropagation();
     const msg = currentStep?.validate?.();
     if (msg) {
       setStepError(msg);
@@ -144,12 +146,22 @@ export function StepWizard({
         )}
 
         {!isLast ? (
-          <button type="button" className="button button--primary" onClick={handleNext}>
+          <button
+            key="wizard-next"
+            type="button"
+            className="button button--primary"
+            onClick={handleNext}
+          >
             <span>Siguiente</span>
             <ArrowRight size={16} aria-hidden="true" />
           </button>
         ) : (
-          <button className="button button--primary" type="submit" disabled={submitting}>
+          <button
+            key="wizard-submit"
+            className="button button--primary"
+            type="submit"
+            disabled={submitting}
+          >
             {submitIcon}
             {submitting ? submittingLabel : submitLabel}
           </button>

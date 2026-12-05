@@ -27,6 +27,7 @@ export interface FlowStepItem {
   icon: FlowIconKey;
   status: FlowStepStatus;
   badge?: string;
+  locked?: boolean;
 }
 
 export interface ModuleFlowEntry {
@@ -353,23 +354,41 @@ export function buildCommercialFlowSteps({
   activeStepId,
   permisos,
   cotizacionCodigo,
+  solicitudId,
+  solicitudCodigo,
+  requireSolicitudForNext = false,
 }: {
   activeStepId: 'bandeja' | 'solicitudes' | 'cotizaciones' | 'aprobaciones';
   permisos: readonly string[];
   cotizacionCodigo?: string;
+  solicitudId?: string;
+  solicitudCodigo?: string;
+  requireSolicitudForNext?: boolean;
 }): {
   steps: FlowStepItem[];
   previous: FlowStepItem | null;
   next: FlowStepItem | null;
+  nextDisabledReason?: string;
 } {
+  const lockedQuotes = activeStepId === 'solicitudes' && requireSolicitudForNext && !solicitudId;
+  const quotesHref = cotizacionCodigo
+    ? `/comercial/cotizaciones/${encodeURIComponent(cotizacionCodigo)}`
+    : solicitudId
+      ? `/comercial/cotizaciones?solicitud=${encodeURIComponent(solicitudId)}`
+      : '/comercial/cotizaciones';
+  const solicitudesHref = solicitudId
+    ? `/comercial/solicitudes/${encodeURIComponent(solicitudId)}`
+    : '/comercial/solicitudes';
+
   const entries: {
     id: 'bandeja' | 'solicitudes' | 'cotizaciones' | 'aprobaciones';
     label: string;
     shortLabel: string;
     description: string;
-    href: string;
+    href?: string;
     route: InternalPage;
     icon: FlowIconKey;
+    locked?: boolean;
   }[] = [
     {
       id: 'bandeja',
@@ -382,23 +401,26 @@ export function buildCommercialFlowSteps({
     },
     {
       id: 'solicitudes',
-      label: 'Solicitudes',
-      shortLabel: 'Solicitudes',
+      label: solicitudCodigo ? `Solicitud ${solicitudCodigo}` : 'Solicitudes',
+      shortLabel: solicitudCodigo ?? 'Solicitudes',
       description: 'Requerimientos de clientes',
-      href: '/comercial/solicitudes',
+      href: solicitudesHref,
       route: '/comercial/solicitudes',
       icon: 'clipboard',
     },
     {
       id: 'cotizaciones',
-      label: cotizacionCodigo ? `Cotización ${cotizacionCodigo}` : 'Cotizaciones y PDF',
-      shortLabel: 'Cotizar + PDF',
-      description: 'Costos, versiones y Boleta PDF',
-      href: cotizacionCodigo
-        ? `/comercial/cotizaciones/${encodeURIComponent(cotizacionCodigo)}`
-        : '/comercial/cotizaciones',
+      label: cotizacionCodigo
+        ? `Cotización ${cotizacionCodigo}`
+        : solicitudCodigo
+          ? `Cotizaciones de ${solicitudCodigo}`
+          : 'Cotizaciones y PDF',
+      shortLabel: solicitudCodigo && !cotizacionCodigo ? `Cotizaciones ${solicitudCodigo}` : 'Cotizar + PDF',
+      description: lockedQuotes ? 'Selecciona primero una solicitud' : 'Costos, versiones y Boleta PDF',
+      href: lockedQuotes ? undefined : quotesHref,
       route: '/comercial/cotizaciones',
       icon: 'file-text',
+      locked: lockedQuotes,
     },
     {
       id: 'aprobaciones',
@@ -421,6 +443,7 @@ export function buildCommercialFlowSteps({
     description: item.description,
     href: item.href,
     icon: item.icon,
+    locked: item.locked,
     status:
       item.id === activeStepId
         ? 'current'
@@ -434,13 +457,28 @@ export function buildCommercialFlowSteps({
     permisos,
   });
 
-  const previous = currentIdx > 0 ? steps[currentIdx - 1] : null;
+  let previous: FlowStepItem | null = currentIdx > 0 ? steps[currentIdx - 1] : null;
+  if (activeStepId === 'cotizaciones' && cotizacionCodigo && solicitudId) {
+    previous = {
+      id: 'cotizaciones-solicitud',
+      label: solicitudCodigo ? `Cotizaciones de ${solicitudCodigo}` : 'Cotizaciones de la solicitud',
+      shortLabel: solicitudCodigo ? `Cotizaciones ${solicitudCodigo}` : 'Cotizaciones',
+      href: `/comercial/cotizaciones?solicitud=${encodeURIComponent(solicitudId)}`,
+      icon: 'file-text',
+      status: 'completed',
+    };
+  }
+
   const next =
     currentIdx >= 0 && currentIdx < steps.length - 1
       ? steps[currentIdx + 1]
       : operationalAfterComercial.next;
 
-  return { steps, previous, next };
+  const nextDisabledReason = lockedQuotes
+    ? 'Selecciona una solicitud de la lista para avanzar al Paso 3 (Cotizaciones).'
+    : undefined;
+
+  return { steps, previous, next, nextDisabledReason };
 }
 
 export function buildPortalClientFlowSteps({
@@ -512,4 +550,24 @@ export function buildPortalClientFlowSteps({
           ? 'completed'
           : 'upcoming',
   }));
+}
+
+export function buildPortalClientFlowNav({
+  activeStepId,
+  totales,
+}: {
+  activeStepId: 'inicio' | 'solicitudes' | 'cotizaciones' | 'pedidos' | 'reportes';
+  totales?: { solicitudes?: number; cotizaciones?: number; pedidos?: number };
+}): {
+  steps: FlowStepItem[];
+  previous: FlowStepItem | null;
+  next: FlowStepItem | null;
+} {
+  const steps = buildPortalClientFlowSteps({ activeStepId, totales });
+  const activeIdx = steps.findIndex((s) => s.id === activeStepId);
+  return {
+    steps,
+    previous: activeIdx > 0 ? steps[activeIdx - 1] : null,
+    next: activeIdx >= 0 && activeIdx < steps.length - 1 ? steps[activeIdx + 1] : null,
+  };
 }

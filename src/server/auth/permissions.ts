@@ -125,7 +125,14 @@ const PERFIL_PERMISOS: Record<PerfilCodigo, readonly PermisoCodigo[]> = {
     'produccion.recepciones.leer',
     'produccion.recepciones.crear',
   ],
-  comercial: ['comercial.solicitudes.leer', 'comercial.solicitudes.crear', 'cotizaciones.leer', 'cotizaciones.editar', 'cotizaciones.enviar_revision'],
+  comercial: [
+    'comercial.solicitudes.leer',
+    'comercial.solicitudes.crear',
+    'cotizaciones.leer',
+    'cotizaciones.editar',
+    'cotizaciones.enviar_revision',
+    'cotizaciones.publicar',
+  ],
   administracion: [],
   revisor_comercial: [
     'catalogo.leer',

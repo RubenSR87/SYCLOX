@@ -99,9 +99,35 @@ export function ReceptionFormClient({
                 Tu perfil tiene acceso de consulta sobre recepciones internas. No incluye registro de recepciones nuevas.
               </p>
             ) : availableLotes.length === 0 ? (
-              <p className="muted small">
-                No existen lotes liberados con saldo disponible para recepción en esta orden.
-              </p>
+              <div className="stack">
+                <p className="muted small">
+                  No existen lotes liberados con saldo disponible para recepción en esta orden.
+                </p>
+                {summary.resumenOrigen && (
+                  <Callout
+                    title="De quién depende el siguiente lote disponible"
+                    icon={AlertTriangle}
+                  >
+                    {['pendiente', 'programada', 'en_produccion'].includes(summary.resumenOrigen.estadoOrden) ? (
+                      <>
+                        Esta orden sigue en <strong>Planta</strong> ({summary.resumenOrigen.completadas}/{summary.resumenOrigen.cantidad} uds. procesadas). Primero Planta debe cerrar la última operación y luego <strong>Calidad</strong> debe inspeccionar y liberar el lote conforme.
+                      </>
+                    ) : summary.resumenOrigen.totalInspecciones === 0 ? (
+                      <>
+                        Planta finalizó la orden ({summary.resumenOrigen.completadas}/{summary.resumenOrigen.cantidad} uds.). Falta que el área de <strong>Calidad</strong> registre la inspección del lote.
+                      </>
+                    ) : summary.resumenOrigen.totalLiberaciones === 0 ? (
+                      <>
+                        Existen {summary.resumenOrigen.totalInspecciones} inspección(es) en Calidad, pero <strong>Calidad</strong> aún no ha liberado saldo conforme para recepción.
+                      </>
+                    ) : (
+                      <>
+                        Todos los lotes liberados por Calidad ya fueron recepcionados o están bloqueados por observación de calidad.
+                      </>
+                    )}
+                  </Callout>
+                )}
+              </div>
             ) : (
             <form
               className="stack"
@@ -193,6 +219,13 @@ export function ReceptionFormClient({
                       Inspeccionadas: {l.inspeccionadas} · Liberadas: {l.liberadas} · Recibidas:{' '}
                       {l.recibidas} · Disponibles: {l.disponibles}
                     </p>
+                    {(l.liberadoPorNombre || l.inspeccionadoPorNombre) && (
+                      <p className="small muted">
+                        {l.inspeccionadoPorNombre && `Inspeccionado por: ${l.inspeccionadoPorNombre}${l.inspeccionFecha ? ` (${l.inspeccionFecha})` : ''}`}
+                        {l.inspeccionadoPorNombre && l.liberadoPorNombre ? ' · ' : ''}
+                        {l.liberadoPorNombre && `Liberado por: ${l.liberadoPorNombre}${l.liberadoEn ? ` (${l.liberadoEn})` : ''}`}
+                      </p>
+                    )}
                   </div>
                   <Status tone={l.bloqueado ? 'danger' : l.disponibles > 0 ? 'good' : 'neutral'}>
                     {l.bloqueado ? 'Bloqueado' : `${l.disponibles} disp.`}

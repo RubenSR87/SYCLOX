@@ -20,21 +20,32 @@ export default async function InternalRequestsPage({
   const pageNum = queryValue(pagina);
   const pagination = parsePagination(new URLSearchParams(pageNum ? { pagina: pageNum } : {}));
 
-  const result = await listarSolicitudesComercial(
-    actor,
-    { estado: estadoFilter || undefined },
-    pagination,
-  );
-  const companies = hasPermission(actor, 'comercial.solicitudes.crear')
-    ? (await readState()).empresas.filter((company) => company.activa && canAccessEmpresa(actor, company.id))
-      .map(({ id, nombre }) => ({ id, nombre }))
+  const [result, db] = await Promise.all([
+    listarSolicitudesComercial(
+      actor,
+      { estado: estadoFilter || undefined },
+      pagination,
+    ),
+    readState(),
+  ]);
+  const visibleCompanies = db.empresas
+    .filter((company) => company.activa && canAccessEmpresa(actor, company.id))
+    .map(({ id, nombre }) => ({ id, nombre }));
+  const companiesForCreate = hasPermission(actor, 'comercial.solicitudes.crear')
+    ? visibleCompanies
     : null;
+
   return (
     <>
-      <RequestList items={result.items} estadoFilter={estadoFilter} permisos={actor.permisos} />
-      {companies && (
+      <RequestList
+        items={result.items}
+        estadoFilter={estadoFilter}
+        permisos={actor.permisos}
+        empresasAlcance={visibleCompanies.map((c) => c.nombre)}
+      />
+      {companiesForCreate && (
         <Panel title="Nuevo requerimiento">
-          <CommercialRequestForm companies={companies} />
+          <CommercialRequestForm companies={companiesForCreate} />
         </Panel>
       )}
     </>

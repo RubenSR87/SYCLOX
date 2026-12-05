@@ -76,9 +76,11 @@ export function ProductionView({
         title="Órdenes de fabricación"
         description="Consulta prioridades, etapas y saldo de las órdenes."
       >
-        <ButtonLink href="/produccion/planta" icon={Factory}>
-          Trabajo en planta
-        </ButtonLink>
+        {canOpenInternalPage('/produccion/planta', permisos) && (
+          <ButtonLink href="/produccion/planta" icon={Factory}>
+            Trabajo en planta
+          </ButtonLink>
+        )}
         {canCreate && <ButtonLink href="/produccion/nueva-orden" icon={Plus} variant="primary">
           Nueva orden
         </ButtonLink>}
@@ -255,8 +257,15 @@ export function PlantView({
 
       {!main ? (
         <Panel title="Asignaciones del operario" icon={Factory}>
-          <EmptyState title="Sin operaciones asignadas">
-            No tienes operaciones de producción asignadas en este momento.
+          <EmptyState title="Sin operaciones asignadas todavía">
+            Las operaciones aparecen aquí cuando Planeamiento PCP emite una orden de fabricación a partir de una propuesta aceptada y te programa en máquina y turno.
+            {canOpenInternalPage('/catalogo', permisos) && (
+              <div className="actions" style={{ marginTop: '12px' }}>
+                <ButtonLink href="/catalogo" icon={Ruler} variant="secondary">
+                  Ir a Catálogo y planos
+                </ButtonLink>
+              </div>
+            )}
           </EmptyState>
         </Panel>
       ) : (

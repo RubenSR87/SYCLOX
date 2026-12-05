@@ -120,6 +120,18 @@ export interface LoteRecepcionResumen {
   recibidas: number;
   disponibles: number;
   bloqueado: boolean;
+  liberadoPorNombre?: string;
+  liberadoEn?: string;
+  inspeccionadoPorNombre?: string;
+  inspeccionFecha?: string;
+}
+
+export interface ResumenOrigenRecepcion {
+  estadoOrden: string;
+  completadas: number;
+  cantidad: number;
+  totalInspecciones: number;
+  totalLiberaciones: number;
 }
 
 export interface ResumenRecepcionesOrden {
@@ -128,6 +140,7 @@ export interface ResumenRecepcionesOrden {
   lotes: LoteRecepcionResumen[];
   recepciones: RecepcionVista[];
   totalRecepciones?: number;
+  resumenOrigen?: ResumenOrigenRecepcion;
 }
 
 export interface ReceptionPort {
@@ -871,7 +884,12 @@ export function createHttpReceptionPort(fallback?: ReceptionPort): ReceptionPort
       }
       const body = (await res.json().catch(() => null)) as {
         data?: RecepcionVista[];
-        meta?: { lotes?: LoteRecepcionResumen[]; versionOrden?: number; total?: number };
+        meta?: {
+          lotes?: LoteRecepcionResumen[];
+          versionOrden?: number;
+          total?: number;
+          resumenOrigen?: ResumenOrigenRecepcion;
+        };
         code?: string;
         detail?: string;
       } | null;
@@ -892,6 +910,7 @@ export function createHttpReceptionPort(fallback?: ReceptionPort): ReceptionPort
           lotes: body.meta?.lotes ?? [],
           recepciones: body.data,
           totalRecepciones: body.meta?.total ?? body.data.length,
+          resumenOrigen: body.meta?.resumenOrigen,
         },
       };
     },

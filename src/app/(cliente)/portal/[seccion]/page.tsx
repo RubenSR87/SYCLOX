@@ -4,7 +4,11 @@ import {
   PortalPedidosList,
   PortalSolicitudesList,
 } from '@/modules/portal/portal-views';
-import { listarCotizacionesPortal, listarPedidosPortal } from '@/modules/portal/portal-service';
+import {
+  listarAceptacionesCotizacionesPortal,
+  listarCotizacionesPortal,
+  listarPedidosPortal,
+} from '@/modules/portal/portal-service';
 import {
   listarSolicitudesPortal,
   requirePortalRequestsActor,
@@ -31,11 +35,15 @@ export default async function PortalSectionPage({
   }
 
   if (seccion === 'cotizaciones') {
-    const res = await listarCotizacionesPortal(actor, { pagina: 1, limite: 50 });
+    const [res, aceptaciones] = await Promise.all([
+      listarCotizacionesPortal(actor, { pagina: 1, limite: 50 }),
+      listarAceptacionesCotizacionesPortal(actor),
+    ]);
     return (
       <PortalCotizacionesList
         empresaNombre={actor.empresaNombre ?? 'Portal cliente'}
         items={res.items}
+        aceptaciones={aceptaciones}
       />
     );
   }

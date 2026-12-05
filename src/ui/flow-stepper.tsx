@@ -10,6 +10,7 @@ export function FlowStepper({
   steps,
   previous,
   next,
+  nextDisabledReason,
   showPrevNext = true,
   compact = false,
 }: {
@@ -18,6 +19,7 @@ export function FlowStepper({
   steps: FlowStepItem[];
   previous?: FlowStepItem | null;
   next?: FlowStepItem | null;
+  nextDisabledReason?: string;
   showPrevNext?: boolean;
   compact?: boolean;
 }) {
@@ -79,9 +81,10 @@ export function FlowStepper({
               key={step.id}
               className="flow-step"
               data-status={step.status}
+              data-locked={step.locked ? 'true' : undefined}
               aria-current={isCurrent ? 'step' : undefined}
             >
-              {step.href && !isCurrent ? (
+              {step.href && !isCurrent && !step.locked ? (
                 <Link href={step.href as Route} className="flow-step-link">
                   {nodeContent}
                 </Link>
@@ -93,7 +96,7 @@ export function FlowStepper({
         })}
       </ol>
 
-      {showPrevNext && (previous?.href || next?.href) && (
+      {showPrevNext && (previous?.href || next || nextDisabledReason) && (
         <div className="flow-bar-actions">
           <div>
             {previous?.href && (
@@ -103,12 +106,22 @@ export function FlowStepper({
               </Link>
             )}
           </div>
-          <div>
-            {next?.href && (
+          <div className="flow-bar-next-group">
+            {next?.href && !nextDisabledReason ? (
               <Link href={next.href as Route} className="button button--primary">
                 <span>Siguiente: {next.shortLabel ?? next.label}</span>
                 <ArrowRight size={16} aria-hidden="true" />
               </Link>
+            ) : (
+              (next || nextDisabledReason) && (
+                <>
+                  {nextDisabledReason && <span className="small muted">{nextDisabledReason}</span>}
+                  <button type="button" className="button button--secondary" disabled>
+                    <span>Siguiente: {next?.shortLabel ?? next?.label ?? 'Continuar'}</span>
+                    <ArrowRight size={16} aria-hidden="true" />
+                  </button>
+                </>
+              )
             )}
           </div>
         </div>

@@ -50,6 +50,7 @@ export default async function NewQuotePage({
         empresaNombre: s.empresaNombre ?? '',
         cantidad: s.cantidad,
         descripcion: s.descripcion,
+        referencia: s.referencia ?? null,
       }))}
       permisos={actor.permisos}
     />

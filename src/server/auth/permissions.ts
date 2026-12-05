@@ -1,6 +1,17 @@
 import type { PerfilCodigo, PermisoCodigo, UsuarioRecord } from '../db/types';
 
 const PERFIL_PERMISOS: Record<PerfilCodigo, readonly PermisoCodigo[]> = {
+  propietario: [
+    'catalogo.leer', 'catalogo.planos.leer', 'ordenes.leer', 'produccion.programacion.leer',
+    'produccion.asignaciones.leer', 'produccion.avances.leer', 'produccion.supervision.leer',
+    'produccion.resumen.leer', 'produccion.recepciones.leer', 'calidad.inspecciones.leer',
+    'calidad.certificados.leer', 'trazabilidad.leer', 'materiales.consumos.leer',
+    'comercial.solicitudes.leer', 'cotizaciones.leer', 'cotizaciones.revisar',
+    'posventa.reportes.leer', 'posventa.evaluaciones.leer',
+    'identidad.usuarios.leer', 'identidad.roles.administrar',
+  ],
+  materiales_consulta: ['materiales.consumos.leer'],
+  comercial_consulta: ['comercial.solicitudes.leer', 'cotizaciones.leer'],
   admin_interno: [
     'catalogo.leer',
     'catalogo.crear',
@@ -68,7 +79,7 @@ const PERFIL_PERMISOS: Record<PerfilCodigo, readonly PermisoCodigo[]> = {
   preparacion_tecnica: ['catalogo.leer', 'catalogo.planos.leer'],
   calidad: ['calidad.inspecciones.leer', 'calidad.inspecciones.crear', 'calidad.certificados.leer', 'calidad.certificados.editar', 'calidad.liberar', 'trazabilidad.leer'],
   materiales_logistica: ['materiales.consumos.leer', 'materiales.consumos.crear', 'produccion.recepciones.leer', 'produccion.recepciones.crear'],
-  comercial: ['comercial.solicitudes.leer', 'cotizaciones.leer', 'cotizaciones.editar', 'cotizaciones.enviar_revision'],
+  comercial: ['comercial.solicitudes.leer', 'comercial.solicitudes.crear', 'cotizaciones.leer', 'cotizaciones.editar', 'cotizaciones.enviar_revision'],
   administracion: [],
   revisor_comercial: [
     'catalogo.leer',

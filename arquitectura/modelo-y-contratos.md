@@ -4,6 +4,9 @@ Los nombres de esta guía identifican los datos que comparten las fichas de A y 
 
 ## Identidad y permisos
 
+- Persona, cuenta y rol se modelan por separado. La identidad DEMO nominativa aporta un ID de usuario propio y un nombre visible en `SesionPublica.usuario`. El nombre y el correo no conceden capacidades. Las asignaciones y la auditoría siguen vinculadas al ID original y los permisos provienen del perfil y del alcance vigentes.
+- La supervisión de Planta usa `produccion.supervision.leer` y conserva el alcance de empresa. Ejecutar eventos y avances sigue requiriendo asignación. La administración usa `identidad.usuarios.leer` e `identidad.roles.administrar` para delegar solo roles adicionales autorizados. `versionRoles` protege contra escrituras concurrentes y la bitácora se guarda en la misma transacción JSON que la asignación. La adaptación relacional deberá conservar ambas garantías.
+
 - `UsuarioRecord.alcanceGlobal` permite conceder explícitamente el alcance de empresas activas. Para registros ordinarios, `empresasPermitidas: null` sin esa concesión resuelve a una lista vacía. Las cuentas técnicas sintéticas anteriores tienen una transición identificada por ID, perfil y correo de prueba. Los roles combinados comparten la misma lista de empresas. La separación de concesiones por rol y empresa requiere una extensión de modelo futura.
 - `ordenes.asignadas.leer` abre la proyección de avances únicamente para operaciones asignadas al actor, distinta de `ordenes.leer`. La descarga con `catalogo.planos.asignados.leer` comprueba actor, empresa, operación, componente y archivo vigente confirmado. Una revisión fijada por operación corresponde a HU18.
 - El adaptador activo es JSON. Al transportar el modelo a PostgreSQL, almacenar la concesión global explícita y separar membresías de cliente de las concesiones internas de empresa. Los permisos efectivos siguen resolviéndose en servidor con las operaciones vigentes.

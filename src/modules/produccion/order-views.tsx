@@ -54,7 +54,7 @@ export function OrderForm({
   );
 }
 
-export function OrderView({ order }: { order: OrdenListadoItem }) {
+export function OrderView({ order, canEdit, canSchedule }: { order: OrdenListadoItem; canEdit: boolean; canSchedule: boolean }) {
   const url = '/produccion/' + order.numeroOrden;
   const st = estadoOrdenLabel(order.estado);
   const percent =
@@ -70,13 +70,13 @@ export function OrderView({ order }: { order: OrdenListadoItem }) {
         <ButtonLink href="/produccion" icon={ArrowLeft}>
           Órdenes
         </ButtonLink>
-        {order.estado === 'pendiente' && (
+        {canEdit && order.estado === 'pendiente' && (
           <ButtonLink href={url + '/editar'} icon={Pencil}>
             Editar orden
           </ButtonLink>
         )}
         <ButtonLink href={url + '/programacion'} icon={CalendarDays} variant="primary">
-          Programar operaciones
+          {canSchedule ? 'Programar operaciones' : 'Consultar programación'}
         </ButtonLink>
       </PageHeading>
       <div className="columns">

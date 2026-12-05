@@ -48,7 +48,7 @@ export default async function RecorridoPage({
   const canReadOperations = recorrido.esSintetico || hasPermission(actor, 'produccion.programacion.leer');
   const canReadTimes = recorrido.esSintetico || (
     hasPermission(actor, 'produccion.avances.leer') &&
-    (hasPermission(actor, 'produccion.programar') || hasPermission(actor, 'produccion.avances.ajustar'))
+    (hasPermission(actor, 'produccion.supervision.leer') || hasPermission(actor, 'produccion.programar') || hasPermission(actor, 'produccion.avances.ajustar'))
   );
   const canReadQuality = recorrido.esSintetico || hasPermission(actor, 'calidad.inspecciones.leer');
   const canReadReceipts = recorrido.esSintetico || hasPermission(actor, 'produccion.recepciones.leer');

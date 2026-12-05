@@ -28,4 +28,6 @@ Conservar HU01–HU15 según la documentación versionada. «MVP» identifica pr
 El caso observado confirma trabajos impresos, varias operaciones, verificación y recepción interna. Las transiciones digitales, facultades, granularidad por lote y contratos son propuestas. Las necesidades comerciales y del portal se conservan condicionadas por la frontera de sistemas y la validación con el negocio.
 ## Seguimiento de autorización del MVP
 
+Pendientes del flujo HANEX: aceptación comercial de una referencia desde una solicitud o cotización, decisión y publicación comercial autorizadas, compra y proveedores, catálogo comercial y marketing, contabilidad, pagos, cobros, créditos y despacho empresarial. Confirmar responsables y alcance antes de diseñar esos casos. EMITE y Mastercam permanecen sin integración.
+
 HU16 distingue acceso general, acceso sectorial y consulta por asignación para HU04–HU08, HU17 y HU19 en JSON. La política DEMO y sus pendientes están en la [matriz de roles](roles-y-permisos.md) y el [handoff](handoff-desarrollador-a.md).

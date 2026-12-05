@@ -11,7 +11,31 @@ npm ci
 npm run dev
 ```
 
-Abre [SYCLOX en local](http://localhost:3000). El acceso de demostración dirige al centro de módulos o al portal cliente. Los formularios y cifras de muestra carecen de persistencia y las vistas se abren sin cuenta.
+Abre [SYCLOX en local](http://localhost:3000/acceso). En desarrollo, la pantalla separa las cuentas DEMO nominativas de las cuentas técnicas y permite seleccionar su correo. La sesión dirige al centro de módulos o al portal cliente. Los flujos operativos conectados usan la persistencia JSON.
+
+### Migración de cuentas DEMO
+
+Detén el servidor. Los comandos asumen el directorio de datos predeterminado. Si usas `SYCLOX_DATA_DIR`, pasa el archivo `syclox-db.json` de ese directorio.
+
+```powershell
+node scripts/migrate-demo-rbac.mjs .data/syclox-db.json
+```
+
+Revisa las altas previstas. Introduce una contraseña exclusiva de DEMO de al menos 12 caracteres y aplica la migración. El comando crea un respaldo `.rbac-<fecha>.bak` junto al JSON antes de reemplazarlo.
+
+```powershell
+$demoSecure = Read-Host 'Contraseña exclusiva de DEMO' -AsSecureString
+$env:SYCLOX_DEMO_PASSWORD = [System.Net.NetworkCredential]::new('', $demoSecure).Password
+try {
+  node scripts/migrate-demo-rbac.mjs .data/syclox-db.json --apply
+} finally {
+  Remove-Item Env:SYCLOX_DEMO_PASSWORD
+}
+node scripts/migrate-demo-rbac.mjs .data/syclox-db.json
+npm.cmd run dev
+```
+
+La última vista previa debe indicar cero altas y cero actualizaciones. Si ya están dadas de alta y solo se actualizan roles, `--apply` conserva sus contraseñas y puede ejecutarse sin definir `SYCLOX_DEMO_PASSWORD`. Para una base DEMO nueva, puedes iniciar desarrollo con `SYCLOX_DEMO_PASSWORD` ya configurada y la semilla añadirá las seis cuentas desde el inicio. La pantalla de acceso de producción omite los selectores y el inicio rápido DEMO.
 
 | Recorrido | Ruta |
 | --- | --- |
@@ -24,7 +48,7 @@ Abre [SYCLOX en local](http://localhost:3000). El acceso de demostración dirige
 | Calidad, materiales y posventa | `/calidad` · `/materiales` · `/posventa` |
 | Portal cliente de muestra | `/portal` |
 
-El recorrido sintético muestra una orden de 50 piezas, dos operaciones y una pausa excluida del tiempo efectivo. El caso produce 50 piezas, libera 40, recibe 20 y bloquea un lote de 10. Los datos viven en el módulo de producción. El primer sprint conectará órdenes a identidad y persistencia local de desarrollo.
+El recorrido sintético muestra una orden de 50 piezas, dos operaciones y una pausa excluida del tiempo efectivo. El caso produce 50 piezas, libera 40, recibe 20 y bloquea un lote de 10. El selector también permite consultar órdenes persistidas según los permisos de la sesión.
 
 ## Implementación por entregas
 

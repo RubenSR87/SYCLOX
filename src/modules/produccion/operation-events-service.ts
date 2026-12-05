@@ -23,7 +23,7 @@ function findOperation(db: SycloxDatabase, actor: Actor, id: string, read: boole
   const operation = db.operaciones.find((item) => item.id === id);
   if (!operation) throw new DomainError({ status: 404, code: 'RECURSO_NO_DISPONIBLE', detail: 'Operación no disponible.' });
   const order = requireScopedOrder(db, actor, operation.ordenId);
-  const supervises = read && (hasPermission(actor, 'produccion.programar') || hasPermission(actor, 'produccion.avances.ajustar'));
+  const supervises = read && (hasPermission(actor, 'produccion.supervision.leer') || hasPermission(actor, 'produccion.programar') || hasPermission(actor, 'produccion.avances.ajustar'));
   if (operation.operarioId !== actor.usuarioId && !supervises) {
     throw new DomainError({ status: 403, code: 'ACCESO_DENEGADO', detail: 'La operación no está asignada a tu cuenta.' });
   }

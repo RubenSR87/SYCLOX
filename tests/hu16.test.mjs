@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, symlink, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,18 +15,30 @@ const clientEmail = 'cliente.a@sierrasur.example';
 const password = 'Hanex2026!';
 const sessionPath = '/api/v1/sesion';
 
-async function startServer(dataDir, secret) {
+async function startServer(dataDir, secret, demoPassword) {
   const socket = createServer().listen(0, '127.0.0.1');
   await once(socket, 'listening');
   const { port } = socket.address();
   await new Promise((resolve) => socket.close(resolve));
   const base = `http://127.0.0.1:${port}`;
+  let cwd = process.cwd();
+  if (demoPassword) {
+    cwd = await mkdtemp(join(tmpdir(), 'syclox-dev-project-'));
+    await Promise.all([
+      ...['src', 'public', 'package.json', 'next.config.ts', 'tsconfig.json'].map((entry) =>
+        cp(entry, join(cwd, entry), { recursive: true })),
+      symlink(join(process.cwd(), 'node_modules'), join(cwd, 'node_modules'), 'junction'),
+    ]);
+  }
   const child = spawn(process.execPath, [
-    'node_modules/next/dist/bin/next', 'start', '-H', '127.0.0.1', '-p', String(port),
+    'node_modules/next/dist/bin/next', demoPassword ? 'dev' : 'start', '-H', '127.0.0.1', '-p', String(port),
+    ...(demoPassword ? ['--webpack'] : []),
   ], {
+    cwd,
     env: {
       ...process.env,
-      NODE_ENV: 'production',
+      NODE_ENV: demoPassword ? 'development' : 'production',
+      SYCLOX_DEMO_PASSWORD: demoPassword ?? '',
       SYCLOX_DATA_DIR: dataDir,
       SYCLOX_SESSION_SECRET: secret,
       SYCLOX_PUBLIC_ORIGIN: '',
@@ -51,7 +63,7 @@ async function startServer(dataDir, secret) {
       },
       body: data && JSON.stringify(data),
       redirect: 'manual',
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(demoPassword ? 45_000 : 5_000),
     });
   }
   try {
@@ -79,8 +91,8 @@ async function expectStatus(response, status) {
   return response;
 }
 
-async function login(server, email) {
-  const response = await expectStatus(await signIn(server, email), 200);
+async function login(server, email, candidate = password) {
+  const response = await expectStatus(await signIn(server, email, candidate), 200);
   const setCookie = response.headers.get('set-cookie');
   assert.ok(setCookie);
   return { cookie: setCookie.split(';')[0], setCookie, body: await response.json() };
@@ -90,6 +102,7 @@ test('HU16 por HTTP con Next.js en producción y datos sintéticos aislados', as
   const dataDir = await mkdtemp(join(tmpdir(), 'syclox-hu16-'));
   const stateFile = join(dataDir, 'syclox-db.json');
   const secret = randomBytes(32).toString('base64url');
+  const namedPassword = randomBytes(24).toString('base64url');
   const readState = async () => JSON.parse(await readFile(stateFile, 'utf8'));
   const server = await startServer(dataDir, secret);
   let activeServer = server;
@@ -332,6 +345,7 @@ test('HU16 por HTTP con Next.js en producción y datos sintéticos aislados', as
   });
 
   const demoActor = (profile) => login(activeServer, `demo.${profile}@hanex.example`);
+  const namedActor = (name) => login(activeServer, `demo.${name}@hanex.example`, namedPassword);
   await t.test('Matriz funcional DEMO: módulos, URLs y endpoints desde sesión real', async () => {
     const cases = [
       ['direccion', '/inicio', '/calidad', '/operacion/resumen', '/ordenes/ord-1054/programacion', 403],
@@ -358,26 +372,110 @@ test('HU16 por HTTP con Next.js en producción y datos sintéticos aislados', as
 
   await t.test('Migración DEMO idempotente con respaldo y conservación de datos', async () => {
     const snapshot = await readState();
-    snapshot.usuarios = snapshot.usuarios.filter((user) => !user.id.startsWith('usr-demo-rbac-'));
-    const oldOperator = snapshot.usuarios.find((user) => user.id === 'usr-operario-1');
-    oldOperator.empresasPermitidas = null;
     const copy = join(dataDir, 'rbac-migration.json');
     const original = JSON.stringify(snapshot);
     await writeFile(copy, original);
-    const run = (...args) => execFileSync(process.execPath, ['scripts/migrate-demo-rbac.mjs', copy, ...args], {
-      encoding: 'utf8', env: { ...process.env, SYCLOX_DEMO_PASSWORD: randomBytes(20).toString('hex') },
+    const run = (file, ...args) => execFileSync(process.execPath, ['scripts/migrate-demo-rbac.mjs', file, ...args], {
+      encoding: 'utf8', env: { ...process.env, SYCLOX_DEMO_PASSWORD: namedPassword },
     });
-    assert.match(run(), /añadir: 7/);
+    assert.match(run(copy), /añadir: 6/);
     assert.equal(await readFile(copy, 'utf8'), original);
-    const first = run('--apply');
+    const first = run(copy, '--apply');
     const backup = first.match(/Respaldo previo: (.+)/)?.[1].trim();
     assert.ok(backup);
     assert.equal(await readFile(backup, 'utf8'), original);
     const migrated = JSON.parse(await readFile(copy, 'utf8'));
-    assert.equal(migrated.usuarios.length, snapshot.usuarios.length + 7);
-    assert.deepEqual(migrated.usuarios.find((user) => user.id === oldOperator.id).empresasPermitidas, ['emp-demo-a']);
-    for (const key of ['sesiones', 'ordenes', 'operaciones']) assert.deepEqual(migrated[key], snapshot[key]);
-    assert.match(run('--apply'), /Cambios RBAC: no/);
+    const added = migrated.usuarios.slice(snapshot.usuarios.length);
+    assert.equal(added.length, 6);
+    assert.equal(new Set(added.map((user) => user.passwordHash)).size, 6);
+    assert.deepEqual({ ...migrated, usuarios: migrated.usuarios.slice(0, snapshot.usuarios.length) }, snapshot);
+    const migratedBytes = await readFile(copy, 'utf8');
+    assert.match(run(copy, '--apply'), /añadir: 0/);
+    assert.equal(await readFile(copy, 'utf8'), migratedBytes);
+    const legacy = JSON.parse(migratedBytes);
+    const legacyOwner = legacy.usuarios.find((user) => user.id === 'usr-demo-hanex-javier');
+    Object.assign(legacyOwner, { perfil: 'direccion', alcanceGlobal: false, empresasPermitidas: ['emp-demo-a'] });
+    await writeFile(copy, JSON.stringify(legacy));
+    assert.match(run(copy, '--apply'), /actualizar: 1/);
+    const upgraded = JSON.parse(await readFile(copy, 'utf8'));
+    const upgradedOwner = upgraded.usuarios.find((user) => user.id === legacyOwner.id);
+    assert.equal(upgradedOwner.passwordHash, legacyOwner.passwordHash);
+    assert.equal(upgradedOwner.perfil, 'propietario');
+    assert.equal(upgradedOwner.alcanceGlobal, true);
+    assert.deepEqual(upgraded.sesiones, legacy.sesiones);
+    assert.match(run(copy), /actualizar: 0/);
+    const conflict = join(dataDir, 'rbac-conflict.json');
+    await writeFile(conflict, JSON.stringify({ ...snapshot, usuarios: [
+      ...snapshot.usuarios, { ...added[0], id: 'otro-id' },
+    ] }));
+    assert.throws(() => run(conflict), /Conflicto de identidad/);
+    run(stateFile, '--apply');
+  });
+
+  await t.test('Las seis identidades usan roles existentes y el acceso de producción omite las opciones DEMO', async () => {
+    const scenarios = [
+      ['karen', 'Karen Morales Urbano', 'planeamiento_pcp', '/materiales', '/administracion', '/api/v1/operacion/resumen'],
+      ['elsi', 'Elsi Camarena', 'materiales_logistica', '/materiales', '/produccion', '/api/v1/ordenes'],
+      ['aldair', 'Aldair', 'preparacion_tecnica', '/produccion/planta', '/produccion', '/api/v1/ordenes'],
+      ['cesia', 'Cesia', 'comercial', '/comercial', '/produccion', '/api/v1/ordenes'],
+      ['jhuliana', 'Jhuliana Morales Urbano', 'administracion', '/modulos', '/administracion', '/api/v1/ordenes'],
+    ];
+    const loginPage = await (await activeServer.request('/acceso')).text();
+    for (const [slug, name, profile, allowed, denied, deniedApi] of scenarios) {
+      assert.ok(!loginPage.includes(name));
+      assert.ok(!loginPage.includes(`demo.${slug}@hanex.example`));
+      const actor = await namedActor(slug);
+      const technicalActor = await demoActor(profile);
+      assert.equal(actor.body.session.usuario.nombre, name);
+      assert.notEqual(actor.body.session.usuario.id, technicalActor.body.session.usuario.id);
+      assert.ok(technicalActor.body.session.permisos.every((permission) => actor.body.session.permisos.includes(permission)));
+      const allowedPage = await activeServer.request(allowed, actor);
+      assert.equal(allowedPage.status, 200, slug);
+      assert.match(await allowedPage.text(), new RegExp(name));
+      assert.equal((await activeServer.request(denied, actor)).status, 403, slug);
+      await expectStatus(await activeServer.request(deniedApi, actor), 403);
+    }
+    assert.ok(!loginPage.includes('Cuentas técnicas de prueba'));
+    assert.ok(!loginPage.includes(password));
+  });
+
+  await t.test('Propietario supervisa todas las áreas y delega roles con controles y auditoría', async () => {
+    const owner = await namedActor('javier');
+    const forbidden = await namedActor('jhuliana');
+    assert.equal(owner.body.session.usuario.nombre, 'Javier Ortega Soto');
+    const modules = await (await activeServer.request('/modulos', owner)).text();
+    for (const route of ['/inicio', '/produccion', '/produccion/planta', '/catalogo', '/calidad', '/materiales',
+      '/comercial', '/posventa', '/produccion/recepciones', '/administracion', '/produccion/recorrido']) {
+      assert.ok(modules.includes(`href="${route}"`), route);
+      assert.equal((await activeServer.request(route, owner)).status, 200, route);
+    }
+    const dashboard = await (await activeServer.request('/inicio', owner)).text();
+    assert.ok(dashboard.includes('Dashboard ejecutivo'));
+    const visible = await (await api('/ordenes', owner)).json();
+    assert.ok(visible.data.some((order) => order.empresaId === 'emp-demo-b'));
+    await expectStatus(await api('/operaciones/op-1052-1/eventos', owner), 200);
+    await expectStatus(await post('/calidad/inspecciones', {}, 'owner-quality-denial', owner.cookie), 403);
+    await expectStatus(await post('/avances/example/ajustes', {}, 'owner-history-denial', owner.cookie), 403);
+    const route = '/identidad/usuarios';
+    await expectStatus(await api(route, forbidden), 403);
+    const { data } = await (await api(route, owner)).json();
+    assert.ok(!JSON.stringify(data).includes('passwordHash'));
+    const target = data.users.find((user) => user.id === 'usr-demo-hanex-jhuliana');
+    const apply = (changes) => api(route, {
+      method: 'PATCH', cookie: owner.cookie, data: {
+        usuarioId: target.id, roles: ['materiales_consulta'], motivo: 'Verificación de prueba', version: target.version, ...changes,
+      },
+    });
+    await expectStatus(await apply({ usuarioId: owner.body.session.usuario.id }), 404);
+    await expectStatus(await apply({ roles: ['propietario'] }), 422);
+    await expectStatus(await apply({ motivo: '' }), 422);
+    await expectStatus(await apply({}), 200);
+    await expectStatus(await apply({}), 409);
+    assert.equal((await activeServer.request('/materiales', forbidden)).status, 200);
+    const { data: updated } = await (await api(route, owner)).json();
+    assert.equal(updated.changes[0].actorId, owner.body.session.usuario.id);
+    assert.deepEqual(updated.changes[0].siguiente, ['materiales_consulta']);
+    await expectStatus(await apply({ roles: [], version: target.version + 1 }), 200);
   });
 
   await t.test('HU05: ventanas adyacentes, solapes, secuencia y versión', async () => {
@@ -555,13 +653,27 @@ test('HU16 por HTTP con Next.js en producción y datos sintéticos aislados', as
   });
 
   await t.test('Una orden nueva cruza PCP, Planta, Logística, Calidad y Dirección con el mismo ID', async () => {
-    const [planner, worker, logistics, quality, direction] = await Promise.all([
-      demoActor('planeamiento_pcp'), login(activeServer, 'operario.cnc@hanex.example'),
-      demoActor('materiales_logistica'), demoActor('calidad'), demoActor('direccion'),
+    const [planner, worker, logistics, quality, direction, commercial] = await Promise.all([
+      namedActor('karen'), namedActor('aldair'),
+      namedActor('elsi'), demoActor('calidad'), namedActor('javier'),
+      namedActor('cesia'),
     ]);
+    const requestInput = { empresaId: 'emp-demo-a', descripcion: 'Requerimiento DEMO', cantidad: 5, referencia: 'RF-ORG' };
+    await expectStatus(await post('/comercial/solicitudes', { ...requestInput, empresaId: 'emp-demo-b' }, 'flow-request-alien', commercial.cookie), 404);
+    const request = await expectStatus(await post('/comercial/solicitudes', requestInput, 'flow-request', commercial.cookie), 201);
+    const createdRequest = (await request.json()).data;
+    const quote = await expectStatus(await post('/cotizaciones', {
+      origen: { tipo: 'solicitud', solicitudId: createdRequest.id, componenteId: 'cmp-2048' },
+      datos: { cantidad: 5, moneda: 'USD', margenPct: '20', costos: [
+        { clase: 'material', concepto: 'Bronce', unidad: 'ud', cantidadPorUnidad: '1', costoUnitario: '10.00' },
+      ], supuestos: [] },
+    }, 'flow-quote', commercial.cookie), 201);
+    const createdQuote = (await quote.json()).data;
     const snapshot = await readState();
+    // La aceptación comercial se prepara en la semilla aislada hasta que exista su comando.
     snapshot.pedidosAceptados.push({
-      ...snapshot.pedidosAceptados[0], id: 'pedido-rbac-flujo', referencia: 'REF-RBAC',
+      ...snapshot.pedidosAceptados[0], id: 'pedido-rbac-flujo', referencia: createdRequest.codigo,
+      versionCotizacionId: createdQuote.versionActualId,
       items: [{ id: 'item-rbac-flujo', componenteId: 'cmp-2048', cantidad: 5 }],
     });
     await writeFile(stateFile, JSON.stringify(snapshot));
@@ -574,7 +686,7 @@ test('HU16 por HTTP con Next.js en producción y datos sintéticos aislados', as
       method: 'PUT', cookie: planner.cookie, data: {
         prioridad: 'normal', fechaPrevista: '2027-02-01', versionEsperada: order.version,
         operaciones: [{ secuencia: 1, procesoId: 'proc-cnc', maquinaId: 'maq-cnc-02',
-          operarioId: 'usr-operario-1', fecha: '2027-02-01', turnoId: 'turno-manana' }],
+          operarioId: worker.body.session.usuario.id, fecha: '2027-02-01', turnoId: 'turno-manana' }],
       },
     }), 200);
     const operation = (await planned.json()).data.operaciones[0];
@@ -606,6 +718,13 @@ test('HU16 por HTTP con Next.js en producción y datos sintéticos aislados', as
     assert.deepEqual(balance, {
       ordenId: order.id, objetivo: 5, procesadas: 5, conformes: 5, liberadas: 5, recibidas: 3, entregadas: 0,
     });
+    await activeServer.stop();
+    activeServer = await startServer(dataDir, secret);
+    const persisted = await expectStatus(await activeServer.request(sessionPath, planner), 200);
+    assert.equal((await persisted.json()).data.usuario.nombre, 'Karen Morales Urbano');
+    const restarted = await namedActor('javier');
+    const dashboard = await expectStatus(await api('/operacion/resumen', restarted), 200);
+    assert.deepEqual((await dashboard.json()).data.piezasPorOrden.find((row) => row.ordenId === order.id), balance);
   });
 
   await t.test('Producción rechaza iniciar sesión sin un secreto configurado', async () => {
@@ -621,4 +740,25 @@ test('HU16 por HTTP con Next.js en producción y datos sintéticos aislados', as
       await missingSecret.stop();
     }
   });
+});
+
+test('El acceso de desarrollo muestra las cuentas nominativas separadas y nunca muestra las contraseñas', async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'syclox-demo-access-'));
+  const candidate = randomBytes(24).toString('base64url');
+  const server = await startServer(dataDir, randomBytes(32).toString('base64url'), candidate);
+  try {
+    const response = await server.request('/acceso');
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    for (const label of ['Karen Morales Urbano — Planeamiento / PCP', 'Elsi Camarena — Asistencia administrativa',
+      'Aldair — Preparación técnica y mecanizado', 'Javier Ortega Soto — Propietario / Dirección General', 'Cesia — Comercial',
+      'Jhuliana Morales Urbano — Contabilidad y administración financiera', 'Cuentas técnicas de prueba']) {
+      assert.ok(html.includes(label), label);
+    }
+    assert.ok(!html.includes(candidate));
+    assert.ok(!html.includes(password));
+    assert.equal((await login(server, 'demo.karen@hanex.example', candidate)).body.session.usuario.nombre, 'Karen Morales Urbano');
+  } finally {
+    await server.stop();
+  }
 });

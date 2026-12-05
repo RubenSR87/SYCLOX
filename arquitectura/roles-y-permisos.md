@@ -31,12 +31,15 @@ Antes existían un administrador técnico amplio, una cuenta de consulta, un rev
 | Perfil | Capacidades exactas | Centro de módulos |
 | --- | --- | --- |
 | `direccion` | `produccion.resumen.leer`, `trazabilidad.leer`, `ordenes.leer` | Gerencia, órdenes de consulta y recorrido sintético |
+| `propietario` | `catalogo.leer`, `catalogo.planos.leer`, `ordenes.leer`, `produccion.programacion.leer`, `produccion.asignaciones.leer`, `produccion.avances.leer`, `produccion.supervision.leer`, `produccion.resumen.leer`, `produccion.recepciones.leer`, `calidad.inspecciones.leer`, `calidad.certificados.leer`, `trazabilidad.leer`, `materiales.consumos.leer`, `comercial.solicitudes.leer`, `cotizaciones.leer`, `cotizaciones.revisar`, `posventa.reportes.leer`, `posventa.evaluaciones.leer`, `identidad.usuarios.leer`, `identidad.roles.administrar` | Todos los módulos internos existentes, con dashboard ejecutivo y gestión restringida de roles adicionales |
 | `planeamiento_pcp` | `ordenes.leer`, `ordenes.crear`, `ordenes.editar`, `produccion.programacion.leer`, `produccion.programar` | Planeamiento y recorrido sintético |
 | `preparacion_tecnica` | `catalogo.leer`, `catalogo.planos.leer` | Preparación técnica |
 | `operario_planta` | `catalogo.planos.asignados.leer`, `ordenes.asignadas.leer`, `produccion.asignaciones.leer`, `produccion.avances.leer`, `produccion.avances.crear`, `produccion.eventos.crear` | Planta |
 | `calidad` | `calidad.inspecciones.leer`, `calidad.inspecciones.crear`, `calidad.certificados.leer`, `calidad.certificados.editar`, `calidad.liberar`, `trazabilidad.leer` | Calidad |
 | `materiales_logistica` | `materiales.consumos.leer`, `materiales.consumos.crear`, `produccion.recepciones.leer`, `produccion.recepciones.crear` | Materiales y Recepción interna |
-| `comercial` | `comercial.solicitudes.leer`, `cotizaciones.leer`, `cotizaciones.editar`, `cotizaciones.enviar_revision` | Comercial |
+| `comercial` | `comercial.solicitudes.leer`, `comercial.solicitudes.crear`, `cotizaciones.leer`, `cotizaciones.editar`, `cotizaciones.enviar_revision` | Comercial |
+| `materiales_consulta` | `materiales.consumos.leer` | Materiales en consulta |
+| `comercial_consulta` | `comercial.solicitudes.leer`, `cotizaciones.leer` | Comercial en consulta |
 | `administracion` | Concesiones operativas vacías hasta ratificación. La capacidad independiente existente es `identidad.roles.administrar`. | Centro de módulos sin accesos sectoriales |
 | `cliente_portal` | `portal.solicitudes.leer`, `portal.solicitudes.crear`, `portal.cotizaciones.leer`, `portal.pedidos.leer`, `portal.reportes.leer`, `portal.reportes.crear` | Portal de la empresa activa |
 
@@ -44,12 +47,25 @@ Los perfiles técnicos preexistentes conservan sus capacidades exactas en [permi
 
 ## Personas observadas y funciones por confirmar
 
-- Javier Ortega participa en prioridades, coordinación y decisiones de Dirección. El acceso operativo amplio está sujeto a autorización.
-- Karen Morales, identificada como PLANER, participa en materiales. Confirmar facultades de programación y asignación.
-- Aldair participa en mecanizado y preparación con Mastercam. Confirmar cargo y permisos.
-- Elsi Camarena participa en compras, cotizaciones, coordinación de cantidades y recepción de piezas. Confirmar quién registra recepciones y quién las corrige.
-- Cesia realiza actividades de logística, proveedores y comerciales. Confirmar puesto y alcance.
-- Jhuliana Morales participa en actividades administrativas, contables y financieras.
+### Cuentas nominativas de demostración
+
+| Persona DEMO | Correo ficticio | Perfil base | Facultades pendientes |
+| --- | --- | --- | --- |
+| Karen Morales Urbano | `demo.karen@hanex.example` | `planeamiento_pcp` + `materiales_consulta` | Ajustes e inventario |
+| Elsi Camarena | `demo.elsi@hanex.example` | `materiales_logistica` + `comercial_consulta` | Compras, edición de cotizaciones, ajustes de consumo y corrección de recepciones |
+| Aldair | `demo.aldair@hanex.example` | `preparacion_tecnica` + `operario_planta` | Instrucciones HU18 y gestión de programas Mastercam |
+| Javier Ortega Soto | `demo.javier@hanex.example` | `propietario` | Aprobación y publicación comercial, cambios de prioridad y alcance empresarial definitivo |
+| Cesia | `demo.cesia@hanex.example` | `comercial` + `materiales_consulta` | Proveedores, logística de escritura, marketing y catálogo comercial |
+| Jhuliana Morales Urbano | `demo.jhuliana@hanex.example` | `administracion` | Capacidades administrativas, contables, financieras y de gestión de cuentas |
+
+El alcance nominativo es la empresa A, excepto Propietario DEMO, que usa alcance explícito sobre las empresas activas de la demo. El acceso transversal autoriza consulta. La delegación permite cambiar únicamente roles adicionales del catálogo interno limitado. La cuenta propia, las cuentas privilegiadas, los clientes y las cuentas fuera de alcance quedan excluidas. Cada cambio registra actor, cuenta, roles anteriores y nuevos, motivo, versión y fecha. Las aprobaciones comerciales definitivas, las modificaciones de calidad, el ajuste de historiales y la eliminación de evidencia requieren decisiones y procedimientos separados.
+
+- Javier Ortega Soto es propietario y director general. Recibe componentes, prioriza producción, coordina trabajos, cobra clientes, paga proveedores y participa en despachos.
+- Karen Morales Urbano lidera PLANER/PCP. Planea, programa, da seguimiento y participa en materiales.
+- Aldair trabaja en máquina, mecanizado, modelamiento y programación técnica mediante Mastercam.
+- Elsi Camarena es asistente administrativa. Participa en compras, cotizaciones, coordinación de cantidades, materiales y recepción de piezas terminadas.
+- Cesia realiza actividades de logística, proveedores, ventas, marketing y catálogos comerciales.
+- Jhuliana Morales Urbano participa en contabilidad, administración financiera, pagos, cobros y créditos.
 - Los trabajadores de mecanizado usarían asignaciones propias. La función de acabado y verificación observada requiere confirmar responsabilidades y facultad de liberar.
 
 Los perfiles se conceden mediante configuración autorizada. Las designaciones Scrum se deciden por separado.

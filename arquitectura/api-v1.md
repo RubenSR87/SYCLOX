@@ -4,6 +4,9 @@ Las operaciones de este documento son especificaciones de implementación. B es 
 
 ## Convenciones de implementación
 
+- `POST /api/v1/comercial/solicitudes` recibe JSON con `empresaId`, `descripcion`, `cantidad` y referencia o contacto, con clave de idempotencia. Requiere `comercial.solicitudes.crear` y alcance de empresa. Persiste el mismo recurso que el portal y devuelve `201` con `Location`.
+- `GET /api/v1/identidad/usuarios` requiere `identidad.usuarios.leer`. `PATCH` requiere además `identidad.roles.administrar` y recibe `usuarioId`, `roles` adicionales, `version` y `motivo`. Verifica origen, roles delegables y alcance, audita la escritura y devuelve `409` si la versión quedó obsoleta. No proyecta contraseñas ni modifica el rol base.
+
 **Acceso por función.** El listado y el detalle general de órdenes mantienen `ordenes.leer`. Las páginas de Calidad, Materiales y Recepción usan su capacidad sectorial para consultar una proyección en la empresa autorizada. `GET /planta/asignaciones` requiere `produccion.asignaciones.leer` y devuelve opcionalmente `planoArchivoId`. `GET /archivos/{archivoId}?operacionId=...` requiere `catalogo.planos.asignados.leer`, asignación propia, orden en alcance, vínculo confirmado y plano vigente. La descarga general mantiene su contrato. El agregado SSR de avances admite `ordenes.asignadas.leer` junto con `produccion.avances.leer` y filtra operaciones por asignación cuando el actor carece de facultad de supervisión. Programar exige, además, que el operario seleccionado pueda ejecutar en la empresa.
 
 La API responde `401` por sesión inválida, `403` por capacidad ausente o escritura sobre una asignación de otra persona dentro del ámbito y `404` por recurso ajeno o plano ajeno a la asignación. Las reglas de saldo, conflicto y versión mantienen `409`. La página `/produccion/recepciones` requiere `produccion.recepciones.leer`. Ver la [matriz](roles-y-permisos.md) y el [handoff](handoff-desarrollador-a.md).

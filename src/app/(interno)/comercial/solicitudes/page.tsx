@@ -1,6 +1,9 @@
 import { RequestList } from '@/modules/comercial/commercial-views';
 import { listarSolicitudesComercial } from '@/modules/portal/requests-service';
-import { requireInternalPageAccess } from '@/server/auth/guards';
+import { canAccessEmpresa, hasPermission, requireInternalPageAccess } from '@/server/auth/guards';
+import { readState } from '@/server/db/storage';
+import { Panel } from '@/ui/primitives';
+import { CommercialRequestForm } from '@/modules/comercial/commercial-request-form';
 import { parsePagination } from '@/server/http/response';
 import { queryValue } from '@/ui/query';
 
@@ -22,5 +25,12 @@ export default async function InternalRequestsPage({
     { estado: estadoFilter || undefined },
     pagination,
   );
-  return <RequestList items={result.items} estadoFilter={estadoFilter} />;
+  const companies = hasPermission(actor, 'comercial.solicitudes.crear')
+    ? (await readState()).empresas.filter((company) => company.activa && canAccessEmpresa(actor, company.id))
+      .map(({ id, nombre }) => ({ id, nombre }))
+    : null;
+  return <>
+    {companies && <Panel title="Nuevo requerimiento"><CommercialRequestForm companies={companies} /></Panel>}
+    <RequestList items={result.items} estadoFilter={estadoFilter} />
+  </>;
 }

@@ -31,8 +31,7 @@ export const internalPagePermissions = {
   '/materiales': ['materiales.consumos.leer'],
   '/posventa': ['posventa.reportes.leer'],
   '/posventa/nuevo': ['posventa.reportes.crear'],
-  // La administración de cuentas requiere una capacidad propia aún sin definir.
-  '/administracion': [],
+  '/administracion': ['identidad.usuarios.leer'],
 } satisfies Record<string, readonly PermisoCodigo[] | null>;
 
 export type InternalPage = keyof typeof internalPagePermissions;

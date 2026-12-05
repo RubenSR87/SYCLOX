@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { Dashboard } from '@/modules/inicio/dashboard';
 import { obtenerResumenOperativo } from '@/modules/inicio/dashboard-service';
-import { requireInternalPageAccess } from '@/server/auth/guards';
+import { hasPermission, requireInternalPageAccess } from '@/server/auth/guards';
 import { queryValue } from '@/ui/query';
 
 export const metadata: Metadata = { title: 'Dashboard de producción' };
@@ -23,5 +23,5 @@ export default async function DashboardPage({
     prioridad: resolvedPrioridad || undefined,
   });
 
-  return <Dashboard resumen={resumen} actorNombre={actor.nombre} />;
+  return <Dashboard resumen={resumen} actorNombre={actor.nombre} executive={hasPermission(actor, 'produccion.supervision.leer')} />;
 }

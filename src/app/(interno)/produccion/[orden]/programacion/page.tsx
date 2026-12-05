@@ -28,6 +28,7 @@ export default async function SchedulePage({
     <ScheduleView
       programacion={programacion}
       canConfirmConflict={hasPermission(actor, 'produccion.programar.conflicto')}
+      canSchedule={hasPermission(actor, 'produccion.programar')}
     />
   );
 }

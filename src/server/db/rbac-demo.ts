@@ -19,6 +19,64 @@ export const demoProfiles = [
   ['administracion', 'Administración'],
 ] as const satisfies readonly (readonly [PerfilCodigo, string])[];
 
+type NamedDemoAccount = {
+  id: string; email: string; name: string; function: string; role: PerfilCodigo;
+  extraRoles?: PerfilCodigo[]; allCompanies?: boolean; previousRole?: PerfilCodigo;
+};
+
+export const namedDemoAccounts: readonly NamedDemoAccount[] = [
+  { id: 'usr-demo-hanex-karen', email: 'demo.karen@hanex.example', name: 'Karen Morales Urbano', function: 'Planeamiento / PCP y consulta de materiales', role: 'planeamiento_pcp', extraRoles: ['materiales_consulta'] },
+  { id: 'usr-demo-hanex-elsi', email: 'demo.elsi@hanex.example', name: 'Elsi Camarena', function: 'Asistencia administrativa, logística y recepción', role: 'materiales_logistica', extraRoles: ['comercial_consulta'] },
+  { id: 'usr-demo-hanex-aldair', email: 'demo.aldair@hanex.example', name: 'Aldair', function: 'Preparación técnica y mecanizado', role: 'preparacion_tecnica', extraRoles: ['operario_planta'] },
+  { id: 'usr-demo-hanex-javier', email: 'demo.javier@hanex.example', name: 'Javier Ortega Soto', function: 'Propietario / Dirección General', role: 'propietario', previousRole: 'direccion', allCompanies: true },
+  { id: 'usr-demo-hanex-cesia', email: 'demo.cesia@hanex.example', name: 'Cesia', function: 'Comercial y consulta logística', role: 'comercial', extraRoles: ['materiales_consulta'] },
+  { id: 'usr-demo-hanex-jhuliana', email: 'demo.jhuliana@hanex.example', name: 'Jhuliana Morales Urbano', function: 'Contabilidad y administración financiera', role: 'administracion' },
+];
+
+export const MIN_DEMO_PASSWORD_LENGTH = 12;
+
+export function planNamedDemoAccounts(users: readonly UsuarioRecord[], activeIds: readonly string[]) {
+  const technical = users.some((user) => user.id === 'usr-interno-1' &&
+    user.email === 'interno.admin@hanex.example' && user.perfil === 'admin_interno');
+  if (!technical || !activeIds.includes(companyA)) {
+    throw new Error('El archivo no contiene la semilla técnica y la empresa DEMO esperadas.');
+  }
+  const missing: NamedDemoAccount[] = [];
+  const updates: { user: UsuarioRecord; account: NamedDemoAccount }[] = [];
+  for (const entry of namedDemoAccounts) {
+    const matching = users.filter((user) => user.id === entry.id || user.email.toLowerCase() === entry.email);
+    if (matching.length === 0) {
+      missing.push(entry);
+    } else if (matching.length !== 1 || matching[0].id !== entry.id ||
+        matching[0].email.toLowerCase() !== entry.email || matching[0].ambito !== 'interno') {
+      throw new Error(`Conflicto de identidad DEMO para ${entry.email}. Revisa el archivo antes de aplicar.`);
+    }
+    if (matching.length === 1) {
+      const user = matching[0];
+      // A managed role assignment takes precedence over DEMO defaults.
+      if (user.versionRoles || (user.perfil !== entry.role && user.perfil !== entry.previousRole)) continue;
+      if (entry.allCompanies && !user.alcanceGlobal && (user.permisosExtra.length || user.perfilesAdicionales?.length)) {
+        throw new Error(`Revisa las concesiones personalizadas de ${user.email} antes de ampliar su alcance DEMO.`);
+      }
+      if (user.perfil !== entry.role || (entry.extraRoles ?? []).some((role) => !user.perfilesAdicionales?.includes(role)) ||
+          (entry.allCompanies && !user.alcanceGlobal)) updates.push({ user, account: entry });
+    }
+  }
+  return { missing, updates };
+}
+
+export function buildNamedDemoAccounts(
+  entries: readonly (typeof namedDemoAccounts)[number][],
+  hashPassword: () => string,
+  timestamp: string,
+): UsuarioRecord[] {
+  return entries.map(({ id, email, name, role, allCompanies, extraRoles }) => ({
+    id, email, nombre: name, perfil: role, perfilesAdicionales: extraRoles, passwordHash: hashPassword(),
+    ambito: 'interno', permisosExtra: [], permisosDenegados: [],
+    empresasPermitidas: allCompanies ? null : [companyA], alcanceGlobal: Boolean(allCompanies), habilitado: true, creadoEn: timestamp,
+  }));
+}
+
 export function effectiveCompanyIds(user: UsuarioRecord, activeIds: readonly string[]): string[] {
   if (user.empresasPermitidas !== null) return user.empresasPermitidas.filter((id) => activeIds.includes(id));
   if (user.alcanceGlobal === true) return [...activeIds];
@@ -36,24 +94,4 @@ export function buildDemoProfiles(passwordHash: string, timestamp: string): Usua
     passwordHash, ambito: 'interno', perfil, permisosExtra: [], permisosDenegados: [],
     empresasPermitidas: [companyA], alcanceGlobal: false, habilitado: true, creadoEn: timestamp,
   }));
-}
-
-export function migrateDemoProfiles(users: UsuarioRecord[], activeIds: readonly string[], passwordHash: string): boolean {
-  const technical = users.find((user) => user.id === 'usr-interno-1' &&
-    user.email === 'interno.admin@hanex.example' && user.perfil === 'admin_interno');
-  if (!technical || !activeIds.includes(companyA)) return false;
-  let changed = false;
-  for (const entry of legacyDemoScopes) {
-    const user = users.find((item) => item.id === entry.id && item.email === entry.email && item.perfil === entry.perfil);
-    if (!user || user.alcanceGlobal !== undefined || user.empresasPermitidas !== null) continue;
-    user.alcanceGlobal = entry.companies === null;
-    if (entry.companies) user.empresasPermitidas = entry.companies.filter((id) => activeIds.includes(id));
-    changed = true;
-  }
-  for (const user of buildDemoProfiles(passwordHash, technical.creadoEn)) {
-    if (users.some((item) => item.id === user.id || item.email.toLowerCase() === user.email)) continue;
-    users.push(user);
-    changed = true;
-  }
-  return changed;
 }

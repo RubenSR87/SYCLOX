@@ -167,7 +167,18 @@ export async function crearSolicitudPortal(
     });
   }
   requirePermission(actor, 'portal.solicitudes.crear');
+  return createRequest(actor, actor.empresaId, rawDatos, files, idempotencyKey, '/api/v1/portal/solicitudes');
+}
 
+export async function createCommercialRequest(actor: Actor, input: Record<string, unknown>, key: string) {
+  requirePermission(actor, 'comercial.solicitudes.crear');
+  const empresaId = typeof input.empresaId === 'string' ? input.empresaId.trim() : '';
+  if (!empresaId) throw new DomainError({ status: 422, code: 'DATOS_INVALIDOS', detail: 'Selecciona una empresa.' });
+  assertEmpresaScope(actor, empresaId);
+  return createRequest(actor, empresaId, input, [], key, '/api/v1/comercial/solicitudes');
+}
+
+async function createRequest(actor: Actor, empresaId: string, rawDatos: unknown, files: File[], idempotencyKey: string, resourceKey: string) {
   const parsedData = parseCreateSolicitudData(rawDatos);
   const validatedUploads = await validateUploadedFiles(files, {
     allowedMimes: ['application/pdf', 'image/png', 'image/jpeg'],
@@ -176,7 +187,7 @@ export async function crearSolicitudPortal(
   });
 
   const payloadHash = hashPayload({
-    empresaId: actor.empresaId,
+    empresaId,
     datos: parsedData,
     archivos: validatedUploads.map((u) => ({
       nombre: u.nombreSeguro,
@@ -193,9 +204,15 @@ export async function crearSolicitudPortal(
       actorId: actor.usuarioId,
       ambito: actor.ambito,
       method: 'POST',
-      resourceKey: '/api/v1/portal/solicitudes',
+      resourceKey,
       idempotencyKey,
       payloadHash,
+      authorize: (db) => {
+        assertEmpresaScope(actor, empresaId);
+        if (!db.empresas.some((row) => row.id === empresaId && row.activa)) {
+          throw new DomainError({ status: 404, code: 'RECURSO_NO_DISPONIBLE', detail: 'Empresa no disponible.' });
+        }
+      },
       execute: (db) => {
         const now = new Date().toISOString();
         db.contadores.solicitud += 1;
@@ -215,7 +232,7 @@ export async function crearSolicitudPortal(
             sha256: item.upload.sha256,
             tipoRecurso: 'solicitud_adjunto',
             recursoId: solicitudId,
-            empresaId: actor.empresaId!,
+            empresaId,
             permisoLectura: 'comercial.solicitudes.leer',
           });
           archivoIds.push(archivo.id);
@@ -225,7 +242,7 @@ export async function crearSolicitudPortal(
         const solicitud: SolicitudRecord = {
           id: solicitudId,
           codigo,
-          empresaId: actor.empresaId!,
+          empresaId,
           descripcion: parsedData.descripcion,
           cantidad: parsedData.cantidad,
           contacto: parsedData.contacto,
@@ -250,7 +267,7 @@ export async function crearSolicitudPortal(
 
         return {
           status: 201,
-          location: `/api/v1/portal/solicitudes/${solicitud.id}`,
+          location: `${resourceKey}/${solicitud.id}`,
           data: detail,
         };
       },
@@ -268,7 +285,7 @@ export async function crearSolicitudPortal(
 
     return {
       status: result.status,
-      location: result.location ?? `/api/v1/portal/solicitudes/${result.data.id}`,
+      location: result.location ?? `${resourceKey}/${result.data.id}`,
       data: result.data,
     };
   } catch (error) {

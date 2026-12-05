@@ -14,9 +14,11 @@ Se recibe un requerimiento, se prepara documentación y se programa o prepara me
 
 ## Flujo persistido actual
 
+El escenario nominativo usa a Cesia para registrar el requerimiento y preparar su cotización, Karen para crear y programar desde una referencia aceptada, Aldair o el operario asignado para ejecutar, Materiales para consumos, una cuenta técnica de Calidad para inspeccionar y liberar, Elsi para recibir y Javier para supervisar el balance consolidado. Los consumos y la coordinación pueden correr en paralelo. La prueba conecta la cotización a una referencia aceptada de su fixture, porque registrar la aceptación real sigue pendiente. Las identidades DEMO tienen IDs propios y conservan los responsables de órdenes existentes.
+
 Comercial proporciona la referencia aceptada persistida. `orders-service` valida su saldo y genera la orden. `schedule-service` vincula operaciones, máquinas y operarios elegibles de su empresa. Preparación técnica mantiene la referencia del plano vigente; Planta publica un enlace contextual a ese plano y consume solo asignaciones propias. `progress-service` y `operation-events-service` guardan eventos y cantidades de la misma operación. La última operación determina las piezas procesadas de la orden.
 
-`materials-service` guarda consumos por ID de orden. `quality-service` usa el cierre de la operación final y ese saldo para inspeccionar y liberar lotes. Recepción descuenta de la liberación persistida. `dashboard-service` y `trazabilidad-service` proyectan los mismos registros según alcance y capacidades. Las vistas operativas consultan JSON. El recorrido explicativo, Posventa de muestra, Administración de muestra y los adaptadores de prueba conservan sus propios datos sintéticos. EMITE y Mastercam permanecen fuera del flujo integrado.
+`materials-service` guarda consumos por ID de orden. `quality-service` usa el cierre de la operación final y ese saldo para inspeccionar y liberar lotes. Recepción descuenta de la liberación persistida. `dashboard-service` y `trazabilidad-service` proyectan los mismos registros según alcance y capacidades. Las vistas operativas consultan JSON. El recorrido explicativo, Posventa de muestra y los adaptadores de prueba conservan sus propios datos sintéticos. EMITE y Mastercam permanecen fuera del flujo integrado.
 
 ## Fronteras de integración
 

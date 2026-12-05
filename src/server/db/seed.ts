@@ -2,7 +2,7 @@ import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypt
 import fs from 'node:fs';
 import path from 'node:path';
 import type { SycloxDatabase } from './types';
-import { buildDemoProfiles } from './rbac-demo';
+import { buildDemoProfiles, buildNamedDemoAccounts, MIN_DEMO_PASSWORD_LENGTH, namedDemoAccounts } from './rbac-demo';
 
 export function hashPassword(password: string, salt?: string): string {
   const usedSalt = salt ?? randomBytes(16).toString('hex');
@@ -67,6 +67,7 @@ export function createSeedDatabase(filesDir: string): SycloxDatabase {
   }
 
   const devPasswordHash = hashPassword('Hanex2026!', 'hanex-syclox-dev-salt');
+  const demoPassword = process.env.SYCLOX_DEMO_PASSWORD;
   const now = '2026-11-30T10:00:00.000Z';
 
   return {
@@ -181,6 +182,9 @@ export function createSeedDatabase(filesDir: string): SycloxDatabase {
         creadoEn: now,
       },
       ...buildDemoProfiles(devPasswordHash, now),
+      ...(process.env.NODE_ENV === 'development' && demoPassword && demoPassword.length >= MIN_DEMO_PASSWORD_LENGTH
+        ? buildNamedDemoAccounts(namedDemoAccounts, () => hashPassword(demoPassword), now)
+        : []),
     ],
     membresias: [
       { id: 'mem-a', usuarioId: 'usr-cliente-a', empresaId: 'emp-demo-a', activa: true, creadaEn: now },

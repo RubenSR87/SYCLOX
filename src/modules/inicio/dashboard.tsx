@@ -30,9 +30,11 @@ import type { ResumenOperativo } from './dashboard-service';
 export function Dashboard({
   resumen,
   actorNombre,
+  executive = false,
 }: {
   resumen: ResumenOperativo;
   actorNombre: string;
+  executive?: boolean;
 }) {
   const t = resumen.totalesPorEstado;
   const activeRatio = t.activas > 0 ? Math.round((t.en_produccion / t.activas) * 100) : 0;
@@ -97,7 +99,7 @@ export function Dashboard({
   return (
     <>
       <PageHeading
-        title="Dashboard de producción"
+        title={executive ? 'Dashboard ejecutivo' : 'Dashboard de producción'}
         description={`${actorNombre} · ${selectedTurnoName}`}
       >
         <ButtonLink href="/produccion/planta" icon={Factory}>

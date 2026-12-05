@@ -3,46 +3,22 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, ArrowRight, Eye, EyeOff, Factory, KeyRound, ShieldCheck, Truck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Eye, EyeOff, KeyRound, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Brand } from '@/ui/brand';
 import { workspaceEntry } from './workspace-access';
 
-const DEV_ACCOUNTS = [
-  {
-    label: 'Interno completo',
-    email: 'interno.admin@hanex.example',
-    icon: 'internal',
-  },
-  {
-    label: 'Consulta sin planos',
-    email: 'consulta.sinplanos@hanex.example',
-    icon: 'internal',
-  },
-  {
-    label: 'Operario planta',
-    email: 'operario.cnc@hanex.example',
-    icon: 'internal',
-  },
-  {
-    label: 'Cliente Minera Sierra Sur',
-    email: 'cliente.a@sierrasur.example',
-    icon: 'portal',
-  },
-  {
-    label: 'Cliente Cordillera',
-    email: 'cliente.b@cordillera.example',
-    icon: 'portal',
-  },
-] as const;
+type DemoChoice = { email: string; label: string };
 
 export function AccessView({
   mode = 'login',
   status,
+  demo,
 }: {
   mode?: 'login' | 'recovery';
   status?: 'vencida' | 'sin-acceso';
+  demo?: { named: DemoChoice[]; technical: DemoChoice[] };
 }) {
   const router = useRouter();
   const [email, setEmail] = useState('');
@@ -231,34 +207,36 @@ export function AccessView({
             </Link>
           )}
         </div>
-        {!recovery && (
+        {!recovery && demo && (
           <div className="access-demo">
-            <strong>Cuentas sintéticas de desarrollo</strong>
-            <p className="muted small">
-              Contraseña común de prueba: <span className="code">Hanex2026!</span>. El acceso inicia sesión real con cookie firmada.
-            </p>
-            <div className="actions">
-              {DEV_ACCOUNTS.map((account) => (
-                <button
-                  key={account.email}
-                  type="button"
-                  disabled={submitting}
-                  className={account.icon === 'internal' ? 'button button--dark' : 'button button--secondary'}
-                  onClick={() => {
-                    setEmail(account.email);
-                    setPassword('Hanex2026!');
-                    void submitCredentials(account.email, 'Hanex2026!');
-                  }}
-                >
-                  {account.icon === 'internal' ? (
-                    <Factory size={17} aria-hidden="true" />
-                  ) : (
-                    <Truck size={17} aria-hidden="true" />
-                  )}
-                  {account.label}
-                </button>
-              ))}
-            </div>
+            <strong>Demostración HANEX</strong>
+            <p className="muted small">Elige una cuenta y escribe su contraseña de prueba.</p>
+            {([
+              ['Personas DEMO', demo.named],
+              ['Cuentas técnicas de prueba', demo.technical],
+            ] as const).map(([group, accounts]) => (
+              <details key={group} open={group === 'Personas DEMO'}>
+                <summary>{group}</summary>
+                <div className="actions">
+                  {accounts.map((account) => (
+                    <button
+                      key={account.email}
+                      type="button"
+                      disabled={submitting}
+                      className="button button--secondary"
+                      onClick={() => {
+                        setEmail(account.email);
+                        setPassword('');
+                        setErrorMessage(null);
+                        document.getElementById('contrasena')?.focus();
+                      }}
+                    >
+                      {account.label}
+                    </button>
+                  ))}
+                </div>
+              </details>
+            ))}
           </div>
         )}
       </section>

@@ -110,7 +110,7 @@ export async function listarAsignacionesPlanta(
 
   const items: AsignacionPlantaItem[] = db.operaciones
     .filter((op) => {
-      if (op.operarioId !== actor.usuarioId) return false;
+      if (!hasPermission(actor, 'produccion.supervision.leer') && op.operarioId !== actor.usuarioId) return false;
       const orden = db.ordenes.find((o) => o.id === op.ordenId);
       if (!orden || orden.estado === 'entregada' || !canAccessEmpresa(actor, orden.empresaId)) {
         return false;
@@ -194,6 +194,7 @@ export async function listarAvancesOperacion(
   assertEmpresaScope(actor, orden.empresaId);
 
   const canSupervise =
+    hasPermission(actor, 'produccion.supervision.leer') ||
     hasPermission(actor, 'produccion.avances.ajustar') ||
     hasPermission(actor, 'produccion.programar');
   if (op.operarioId !== actor.usuarioId && !canSupervise) {
@@ -547,7 +548,7 @@ export async function obtenerResumenAvancesOrden(actor: Actor, ordenIdOrNumero: 
     });
   }
   assertEmpresaScope(actor, orden.empresaId);
-  const supervises = hasPermission(actor, 'produccion.programar') || hasPermission(actor, 'produccion.avances.ajustar');
+  const supervises = hasPermission(actor, 'produccion.supervision.leer') || hasPermission(actor, 'produccion.programar') || hasPermission(actor, 'produccion.avances.ajustar');
 
   const operaciones = db.operaciones
     .filter((op) => op.ordenId === orden.id && (supervises || op.operarioId === actor.usuarioId))

@@ -38,10 +38,13 @@ export type PermisoCodigo =
   | 'calidad.liberar'
   | 'trazabilidad.leer'
   | 'identidad.roles.administrar'
+  | 'identidad.usuarios.leer'
+  | 'produccion.supervision.leer'
   | 'materiales.consumos.leer'
   | 'materiales.consumos.crear'
   | 'materiales.consumos.ajustar'
   | 'comercial.solicitudes.leer'
+  | 'comercial.solicitudes.crear'
   | 'posventa.reportes.leer'
   | 'posventa.reportes.crear'
   | 'posventa.reportes.vincular'
@@ -56,6 +59,9 @@ export type PermisoCodigo =
 
 export type PerfilCodigo =
   | 'admin_interno'
+  | 'propietario'
+  | 'materiales_consulta'
+  | 'comercial_consulta'
   | 'direccion'
   | 'planeamiento_pcp'
   | 'preparacion_tecnica'
@@ -83,6 +89,7 @@ export interface UsuarioRecord {
   ambito: Ambito;
   perfil: PerfilCodigo;
   perfilesAdicionales?: PerfilCodigo[];
+  versionRoles?: number;
   permisosExtra: PermisoCodigo[];
   permisosDenegados: PermisoCodigo[];
   empresasPermitidas: string[] | null; // null sin alcance global explícito no concede empresas
@@ -487,6 +494,10 @@ export interface RegistroIdempotencia {
 }
 
 export interface SycloxDatabase {
+  auditoriaRoles?: {
+    id: string; actorId: string; usuarioId: string; anterior: PerfilCodigo[];
+    siguiente: PerfilCodigo[]; motivo: string; creadoEn: string; version: number;
+  }[];
   empresas: EmpresaRecord[];
   usuarios: UsuarioRecord[];
   membresias: MembresiaClienteRecord[];

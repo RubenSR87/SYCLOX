@@ -35,6 +35,7 @@ export function ProductionView({
   hasta,
   items,
   meta,
+  canCreate,
 }: {
   estado: string;
   prioridad: string;
@@ -42,6 +43,7 @@ export function ProductionView({
   hasta: string;
   items: OrdenListadoItem[];
   meta: PaginationMeta;
+  canCreate: boolean;
 }) {
   const entries = items.map(fromOrdenListadoItem);
   const totalPages = Math.max(1, Math.ceil(meta.total / meta.limite));
@@ -66,9 +68,9 @@ export function ProductionView({
         <ButtonLink href="/produccion/planta" icon={Factory}>
           Trabajo en planta
         </ButtonLink>
-        <ButtonLink href="/produccion/nueva-orden" icon={Plus} variant="primary">
+        {canCreate && <ButtonLink href="/produccion/nueva-orden" icon={Plus} variant="primary">
           Nueva orden
-        </ButtonLink>
+        </ButtonLink>}
       </PageHeading>
       <div className="stack">
         <Panel title="Filtros de órdenes" icon={ListChecks}>
@@ -140,16 +142,18 @@ export function ProductionView({
 export function ScheduleView({
   programacion,
   canConfirmConflict,
+  canSchedule,
 }: {
   programacion: ProgramacionVista;
   canConfirmConflict: boolean;
+  canSchedule: boolean;
 }) {
   return (
     <>
       <PageHeading
         title="Programación de operaciones"
         eyebrow={programacion.numeroOrden}
-        description="Asigna secuencia, proceso, máquina, operario, fecha y turno."
+        description={canSchedule ? 'Asigna secuencia, proceso, máquina, operario, fecha y turno.' : 'Consulta el plan de operaciones.'}
       >
         <ButtonLink href={'/produccion/' + programacion.numeroOrden} icon={ArrowLeft}>
           Volver a la orden
@@ -161,10 +165,12 @@ export function ScheduleView({
         tools={<Status>Versión {programacion.version}</Status>}
       >
         <div className="panel-body">
-          <ScheduleFormClient
+          {canSchedule ? <ScheduleFormClient
             programacion={programacion}
             canConfirmConflict={canConfirmConflict}
-          />
+          /> : <ol>{programacion.operaciones.map((operation) => (
+            <li key={operation.id}>{operation.procesoNombre} · {operation.maquinaNombre} · {operation.operarioNombre} · {operation.fecha}</li>
+          ))}</ol>}
         </div>
       </Panel>
     </>
@@ -188,8 +194,8 @@ export function PlantView({
   return (
     <>
       <PageHeading
-        title="Trabajo asignado en planta"
-        description={`${actorNombre} · ${asignaciones.length} operaciones asignadas`}
+        title={permisos.includes('produccion.supervision.leer') ? 'Supervisión de planta' : 'Trabajo asignado en planta'}
+        description={`${actorNombre} · ${asignaciones.length} operaciones visibles`}
       >
         {canOpenInternalPage('/produccion', permisos) && (
           <ButtonLink href="/produccion" icon={ClipboardList}>

@@ -33,7 +33,7 @@ export async function trazabilidad(actor: Actor, query: URLSearchParams, paginat
     for (const row of operations) add('operacion', row.id, row.inicio ?? row.fecha, `Operación ${row.secuencia}`);
   }
   if (hasPermission(actor, 'produccion.avances.leer')) {
-    const supervises = hasPermission(actor, 'produccion.programar') || hasPermission(actor, 'produccion.avances.ajustar');
+    const supervises = hasPermission(actor, 'produccion.supervision.leer') || hasPermission(actor, 'produccion.programar') || hasPermission(actor, 'produccion.avances.ajustar');
     const visible = (id: string) => {
       const operation = operationsById.get(id);
       return operation && (supervises || operation.operarioId === actor.usuarioId);

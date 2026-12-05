@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { OrderView } from '@/modules/produccion/order-views';
 import { obtenerOrdenAutorizada } from '@/modules/produccion/orders-service';
-import { requireInternalPageAccess } from '@/server/auth/guards';
+import { hasPermission, requireInternalPageAccess } from '@/server/auth/guards';
 import { DomainError } from '@/server/http/problem';
 
 export const dynamic = 'force-dynamic';
@@ -24,5 +24,5 @@ export default async function OrderPage({
     throw error;
   }
 
-  return <OrderView order={order} />;
+  return <OrderView order={order} canEdit={hasPermission(actor, 'ordenes.editar')} canSchedule={hasPermission(actor, 'produccion.programar')} />;
 }

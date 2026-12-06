@@ -555,12 +555,15 @@ export interface SycloxDatabase {
   liquidacionesPersonalDemo?: LiquidacionPersonalDemoRecord[];
   pagosPersonalDemo?: PagoPersonalDemoRecord[];
   movimientosFinancierosDemo?: MovimientoFinancieroDemoRecord[];
+  reportesPosventa?: ReportePosventaRecord[];
+  evaluacionesPosventa?: EvaluacionPosventaRecord[];
   entregas: EntregaRecord[];
   idempotencia: RegistroIdempotencia[];
   contadores: {
     orden: number;
     solicitud: number;
     cotizacion: number;
+    reporte?: number;
   };
 }
 
@@ -687,4 +690,43 @@ export interface ReporteMaterialPlantaRecord {
   resueltoPorNombre: string | null;
   resueltoEn: string | null;
   motivoResolucion: string | null;
+}
+
+export type CanalReportePosventa = 'portal' | 'interno';
+export type TipoReportePosventa = 'encuesta' | 'incidencia' | 'seguimiento';
+export type FuenteReportePosventa = 'portal_cliente' | 'correo' | 'campo';
+export type EstadoReportePosventa = 'pendiente' | 'validado' | 'observado' | 'rechazado';
+export type ResultadoEvaluacionPosventa = 'validado' | 'observado' | 'rechazado' | 'aclaracion';
+
+export interface ReportePosventaRecord {
+  id: string;
+  codigo: string;
+  canal: CanalReportePosventa;
+  fuente: FuenteReportePosventa;
+  tipo: TipoReportePosventa;
+  empresaId: string | null;
+  pedidoId: string | null;
+  entregaId: string | null;
+  componenteId: string | null;
+  fechaReporte: string;
+  valoracion: number | null;
+  observacion: string;
+  horasUso: number | null;
+  archivoIds: string[];
+  estadoVinculo: 'pendiente' | 'vinculado';
+  estado: EstadoReportePosventa;
+  creadoPor: string;
+  creadoEn: string;
+  version: number;
+}
+
+export interface EvaluacionPosventaRecord {
+  id: string;
+  reporteId: string;
+  resultado: ResultadoEvaluacionPosventa;
+  conclusion: string;
+  recomendacion: string | null;
+  especialistaId: string;
+  evaluadaEn: string;
+  versionRevisada: number;
 }

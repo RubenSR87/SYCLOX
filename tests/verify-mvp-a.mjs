@@ -938,8 +938,112 @@ async function runBrowserRouteChecks() {
     assert.equal(portalRepNewRes.status, 200);
     const portalRepNewHtml = await portalRepNewRes.text();
     assert.ok(!portalRepNewHtml.includes('PED-0127'));
+    assert.ok(!portalRepNewHtml.includes('Simular envío'));
+    assert.ok(portalRepNewHtml.includes('Registrar reporte'));
 
     assert.equal((await clientUser.fetch('/portal/reportes/REP-0112')).status, 404);
+
+    // Flujo real de reportes Portal Cliente -> Posventa Interno (sin HITL)
+    const portalRepIdem = randomUUID();
+    const portalRepForm = new FormData();
+    portalRepForm.set(
+      'datos',
+      JSON.stringify({
+        pedidoId: 'PED-0136',
+        tipo: 'incidencia',
+        observacion: 'Vibración leve detectada en parada programada',
+        horasUso: 120,
+      }),
+    );
+    portalRepForm.append(
+      'archivos',
+      new File(
+        [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00])],
+        'evidencia-vibracion.png',
+        { type: 'image/png' },
+      ),
+    );
+    const createdPortalRep = await clientUser.json('/api/v1/portal/reportes', {
+      method: 'POST',
+      headers: { 'Idempotency-Key': portalRepIdem },
+      body: portalRepForm,
+    });
+    assert.equal(createdPortalRep.response.status, 201);
+    const repId = createdPortalRep.body.data.id;
+    const repCode = createdPortalRep.body.data.codigo;
+    const repFileId = createdPortalRep.body.data.adjuntos[0]?.id;
+    assert.ok(repCode.startsWith('REP-'));
+    assert.ok(repFileId);
+
+    // Reintento idempotente del reporte cliente
+    const replayPortalRepForm = new FormData();
+    replayPortalRepForm.set(
+      'datos',
+      JSON.stringify({
+        pedidoId: 'PED-0136',
+        tipo: 'incidencia',
+        observacion: 'Vibración leve detectada en parada programada',
+        horasUso: 120,
+      }),
+    );
+    replayPortalRepForm.append(
+      'archivos',
+      new File(
+        [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00])],
+        'evidencia-vibracion.png',
+        { type: 'image/png' },
+      ),
+    );
+    const replayPortalRep = await clientUser.json('/api/v1/portal/reportes', {
+      method: 'POST',
+      headers: { 'Idempotency-Key': portalRepIdem },
+      body: replayPortalRepForm,
+    });
+    assert.equal(replayPortalRep.body.data.id, repId);
+    assert.equal(replayPortalRep.body.data.codigo, repCode);
+
+    // Cliente ve su propio reporte y adjunto
+    const clientReportsAfterHtml = await (await clientUser.fetch('/portal/reportes')).text();
+    assert.ok(clientReportsAfterHtml.includes(repCode));
+    const clientReportDetailHtml = await (
+      await clientUser.fetch(`/portal/reportes/${repCode}`)
+    ).text();
+    assert.ok(clientReportDetailHtml.includes('Vibración leve detectada en parada programada'));
+    assert.equal((await clientUser.fetch(`/api/v1/archivos/${repFileId}`)).status, 200);
+
+    // Javier (propietario / admin) y roles con posventa ven el reporte en /posventa y /posventa/[codigo]
+    const posventaListRes = await admin.fetch('/posventa');
+    assert.equal(posventaListRes.status, 200);
+    const posventaListHtml = await posventaListRes.text();
+    assert.ok(posventaListHtml.includes(repCode));
+    assert.ok(posventaListHtml.includes('Portal cliente'));
+
+    const posventaDetailHtml = await (await admin.fetch(`/posventa/${repCode}`)).text();
+    assert.ok(posventaDetailHtml.includes('Vibración leve detectada en parada programada'));
+    assert.equal((await admin.fetch(`/api/v1/archivos/${repFileId}`)).status, 200);
+
+    // Operario sin permiso posventa recibe 403 en API de posventa
+    assert.equal((await operario.fetch('/api/v1/posventa/reportes')).status, 403);
+
+    // Javier evalúa el reporte y el texto original del cliente permanece intacto
+    const evalRes = await admin.json(`/api/v1/posventa/reportes/${repId}/evaluaciones`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
+      body: JSON.stringify({
+        resultado: 'validado',
+        conclusion: 'Ajuste de tolerancia verificado en lote.',
+        recomendacion: 'Revisar balanceo en próxima parada.',
+        versionEsperada: 1,
+      }),
+    });
+    assert.equal(evalRes.response.status, 201);
+    assert.equal(evalRes.body.data.estadoReporte, 'validado');
+    assert.equal(evalRes.body.data.version, 2);
+
+    const posventaEvaluatedHtml = await (await admin.fetch(`/posventa/${repCode}`)).text();
+    assert.ok(posventaEvaluatedHtml.includes('Vibración leve detectada en parada programada'));
+    assert.ok(posventaEvaluatedHtml.includes('Ajuste de tolerancia verificado en lote.'));
+    assert.ok(posventaEvaluatedHtml.includes('Revisar balanceo en próxima parada.'));
 
     // E2E Completo: Cotizar -> Enviar a revisión -> Aprobar -> Publicar -> Cliente Acepta -> PCP (Karen) sin botón 403 emite orden -> Recepción muestra origen
     const createCotRes = await admin.json('/api/v1/cotizaciones', {

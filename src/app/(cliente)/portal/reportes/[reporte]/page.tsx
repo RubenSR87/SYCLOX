@@ -1,7 +1,8 @@
 import { notFound } from 'next/navigation';
-import { PortalReportDetail, portalReportId } from '@/modules/portal/report-views';
-import { listarPedidosPortal } from '@/modules/portal/portal-service';
+import { PortalReportDetail } from '@/modules/portal/report-views';
 import { requirePortalRequestsActor } from '@/modules/portal/requests-service';
+import { obtenerReportePortal } from '@/modules/posventa/post-sale-service';
+import { DomainError } from '@/server/http/problem';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,11 +12,17 @@ export default async function PortalReportPage({
   params: Promise<{ reporte: string }>;
 }) {
   const actor = await requirePortalRequestsActor();
-  const { reporte } = await params;
-  if (reporte !== portalReportId) notFound();
+  const { reporte: reporteKey } = await params;
 
-  const pedidos = await listarPedidosPortal(actor, {}, { pagina: 1, limite: 50 });
-  if (!pedidos.items.some((p) => p.referencia === 'PED-0127')) notFound();
+  let reporte: Awaited<ReturnType<typeof obtenerReportePortal>>;
+  try {
+    reporte = await obtenerReportePortal(actor, reporteKey);
+  } catch (error) {
+    if (error instanceof DomainError && error.status === 404) {
+      notFound();
+    }
+    throw error;
+  }
 
-  return <PortalReportDetail />;
+  return <PortalReportDetail reporte={reporte} />;
 }

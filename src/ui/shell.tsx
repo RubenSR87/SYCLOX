@@ -5,17 +5,21 @@ import {
   ClipboardList,
   FileText,
   Gauge,
+  HelpCircle,
   LayoutDashboard,
   LogOut,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   PanelsTopLeft,
   Truck,
   Wrench,
 } from 'lucide-react';
+import { m } from 'motion/react';
 import type { Route } from 'next';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import {
   HANEX_OPERATIONAL_FLOW,
@@ -26,6 +30,7 @@ import { canOpenInternalPage, type InternalPage } from '@/modules/identidad/work
 import type { SesionPublica } from '@/server/auth/actor';
 import { Brand } from './brand';
 import { FlowIcon } from './flow-icon';
+import { RoleHelpDrawer } from './role-help-drawer';
 
 const modulesLink = {
   href: '/modulos' as InternalPage,
@@ -76,6 +81,30 @@ interface InternalNavItem {
   stepBadge?: string;
 }
 
+const SIDEBAR_STORAGE_KEY = 'syclox.sidebar.collapsed';
+const SIDEBAR_EVENT = 'syclox-sidebar-change';
+
+function subscribeSidebarPreference(callback: () => void) {
+  window.addEventListener('storage', callback);
+  window.addEventListener(SIDEBAR_EVENT, callback);
+  return () => {
+    window.removeEventListener('storage', callback);
+    window.removeEventListener(SIDEBAR_EVENT, callback);
+  };
+}
+
+function getSidebarCollapsedSnapshot(): boolean {
+  try {
+    return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function getSidebarCollapsedServerSnapshot(): boolean {
+  return false;
+}
+
 function isCurrent(pathname: string, href: string) {
   if (href === '/finanzas') {
     if (
@@ -109,7 +138,23 @@ export function WorkspaceShell({
   const pathname = usePathname();
   const router = useRouter();
   const [openAt, setOpenAt] = useState<string | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const sidebarCollapsed = useSyncExternalStore(
+    subscribeSidebarPreference,
+    getSidebarCollapsedSnapshot,
+    getSidebarCollapsedServerSnapshot,
+  );
   const [signingOut, setSigningOut] = useState(false);
+
+  function toggleSidebar() {
+    const next = !sidebarCollapsed;
+    try {
+      window.localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? '1' : '0');
+      window.dispatchEvent(new Event(SIDEBAR_EVENT));
+    } catch {
+      // Ignorar almacenamiento bloqueado
+    }
+  }
 
   const portal = mode === 'portal';
   const permisos = session?.permisos ?? [];
@@ -172,7 +217,7 @@ export function WorkspaceShell({
     }
   }
 
-  function renderInternalLink(item: InternalNavItem, compact = false) {
+  function renderInternalLink(item: InternalNavItem, compact = false, inSidebar = false) {
     const active = isCurrent(pathname, item.href);
     return (
       <Link
@@ -181,19 +226,21 @@ export function WorkspaceShell({
         className="nav-link"
         data-active={active}
         aria-current={pathname === item.href ? 'page' : undefined}
+        title={inSidebar && sidebarCollapsed ? item.label : undefined}
         onClick={() => setOpenAt(null)}
       >
+        {inSidebar && active && (
+          <m.span
+            layoutId="syclox-sidebar-active"
+            className="nav-active-pill"
+            aria-hidden="true"
+            transition={{ type: 'spring', stiffness: 420, damping: 36 }}
+          />
+        )}
         <FlowIcon name={item.iconKey} size={20} />
-        <span>{compact ? item.short : item.label}</span>
+        <span className="nav-link-text">{compact ? item.short : item.label}</span>
         {!compact && item.stepBadge && (
-          <span
-            className="mono"
-            style={{
-              marginLeft: 'auto',
-              fontSize: '0.67rem',
-              opacity: active ? 0.85 : 0.65,
-            }}
-          >
+          <span className="mono nav-step-badge">
             {item.stepBadge}
           </span>
         )}
@@ -201,7 +248,7 @@ export function WorkspaceShell({
     );
   }
 
-  function renderPortalLink(item: PortalNavItem, compact = false) {
+  function renderPortalLink(item: PortalNavItem, compact = false, inSidebar = false) {
     const Icon = item.icon;
     const active = isCurrent(pathname, item.href);
     return (
@@ -211,37 +258,65 @@ export function WorkspaceShell({
         className="nav-link"
         data-active={active}
         aria-current={pathname === item.href ? 'page' : undefined}
+        title={inSidebar && sidebarCollapsed ? item.label : undefined}
         onClick={() => setOpenAt(null)}
       >
+        {inSidebar && active && (
+          <m.span
+            layoutId="syclox-sidebar-active"
+            className="nav-active-pill"
+            aria-hidden="true"
+            transition={{ type: 'spring', stiffness: 420, damping: 36 }}
+          />
+        )}
         <Icon size={20} aria-hidden="true" />
-        <span>{compact && 'short' in item ? item.short : item.label}</span>
+        <span className="nav-link-text">{compact && 'short' in item ? item.short : item.label}</span>
       </Link>
     );
   }
 
   return (
-    <div className="app-shell">
+    <div
+      className="app-shell"
+      data-collapsed={sidebarCollapsed ? 'true' : undefined}
+    >
       <a href="#contenido" className="skip-link">
         Saltar al contenido
       </a>
       <aside className="sidebar">
-        <Brand href={home} />
+        <div className="sidebar-head">
+          <Brand href={home} />
+          <button
+            type="button"
+            className="sidebar-collapse-btn"
+            onClick={toggleSidebar}
+            aria-label={sidebarCollapsed ? 'Expandir barra lateral' : 'Contraer barra lateral'}
+            aria-expanded={!sidebarCollapsed}
+            title={sidebarCollapsed ? 'Expandir menú' : 'Contraer menú'}
+          >
+            {sidebarCollapsed ? (
+              <PanelLeftOpen size={17} aria-hidden="true" />
+            ) : (
+              <PanelLeftClose size={17} aria-hidden="true" />
+            )}
+          </button>
+        </div>
         <nav aria-label={portal ? 'Portal cliente' : 'Navegación interna'}>
           {portal ? (
-            portalLinks.map((item) => renderPortalLink(item))
+            portalLinks.map((item) => renderPortalLink(item, false, true))
           ) : (
             <>
-              {renderInternalLink(modulesLink)}
+              {renderInternalLink(modulesLink, false, true)}
               {operationalItems.length > 0 && (
                 <>
                   <div className="sidebar-group-label">Flujo operativo</div>
-                  {operationalItems.map((item) => renderInternalLink(item))}
+                  {operationalItems.map((item) => renderInternalLink(item, false, true))}
                 </>
               )}
               {supportItems.length > 0 && (
                 <>
                   <div className="sidebar-group-label">Gestión y soporte</div>
-                  {supportItems.map((item) => renderInternalLink(item))}
+                  {supportItems.map((item) => renderInternalLink(item, false, true))}
                 </>
               )}
             </>
@@ -249,9 +324,15 @@ export function WorkspaceShell({
         </nav>
         <div className="sidebar-foot">
           {!session && (
-            <Link href={portal ? '/modulos' : '/portal'} className="sidebar-link">
+            <Link
+              href={portal ? '/modulos' : '/portal'}
+              className="sidebar-link"
+              title={sidebarCollapsed ? (portal ? 'Vista interna' : 'Vista del cliente') : undefined}
+            >
               <ArrowRightLeft size={17} aria-hidden="true" />
-              {portal ? 'Vista interna' : 'Vista del cliente'}
+              <span className="sidebar-foot-label">
+                {portal ? 'Vista interna' : 'Vista del cliente'}
+              </span>
             </Link>
           )}
           <button
@@ -260,9 +341,12 @@ export function WorkspaceShell({
             style={{ background: 'transparent', border: 0, textAlign: 'left', width: '100%' }}
             onClick={handleSignOut}
             disabled={signingOut}
+            title={sidebarCollapsed ? 'Cerrar sesión' : undefined}
           >
             <LogOut size={17} aria-hidden="true" />
-            {signingOut ? 'Cerrando sesión...' : 'Cerrar sesión'}
+            <span className="sidebar-foot-label">
+              {signingOut ? 'Cerrando sesión...' : 'Cerrar sesión'}
+            </span>
           </button>
         </div>
       </aside>
@@ -278,6 +362,17 @@ export function WorkspaceShell({
             <Brand href={home} />
           </div>
           <div className="topbar-right">
+            <button
+              type="button"
+              className="topbar-help-button"
+              onClick={() => setHelpOpen((prev) => !prev)}
+              aria-label="Abrir guía contextual del perfil"
+              aria-expanded={helpOpen}
+              title="Guía de esta pantalla y permisos (?)"
+            >
+              <HelpCircle size={17} aria-hidden="true" />
+              <span>Guía</span>
+            </button>
             <span className="demo-tag">
               <span aria-hidden="true" />
               {scopeTag}
@@ -317,7 +412,9 @@ export function WorkspaceShell({
               disabled={signingOut}
             >
               <LogOut size={20} aria-hidden="true" />
-              {signingOut ? 'Cerrando sesión...' : 'Cerrar sesión'}
+              <span className="nav-link-text">
+                {signingOut ? 'Cerrando sesión...' : 'Cerrar sesión'}
+              </span>
             </button>
           </nav>
         )}
@@ -336,6 +433,16 @@ export function WorkspaceShell({
           ? portalLinks.map((item) => renderPortalLink(item, true))
           : fastInternal.map((item) => renderInternalLink(item, true))}
       </nav>
+      <RoleHelpDrawer
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        onToggle={() => setHelpOpen((prev) => !prev)}
+        pathname={pathname}
+        mode={mode}
+        permisos={permisos}
+        actorNombre={actorName}
+        empresaNombre={session?.empresa?.nombre}
+      />
     </div>
   );
 }

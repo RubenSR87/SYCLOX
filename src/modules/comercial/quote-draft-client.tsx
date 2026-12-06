@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Plus, ReceiptText } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import { LabelWithHint } from '@/ui/field-hint';
 import { DataCells } from '@/ui/primitives';
 import { StepWizard } from '@/ui/step-wizard';
 
@@ -201,7 +202,11 @@ export function QuoteDraftCreateClient({
             content: (
               <div className="form-grid">
                 <div className="field">
-                  <label htmlFor="cot-origen-tipo">Tipo de origen</label>
+                  <LabelWithHint
+                    htmlFor="cot-origen-tipo"
+                    label="Tipo de origen"
+                    hint="Solicitud recibida responde al pedido del portal cliente; Componente del catálogo cotiza una pieza directa sin solicitud previa."
+                  />
                   <select
                     id="cot-origen-tipo"
                     value={origenTipo}
@@ -332,7 +337,11 @@ export function QuoteDraftCreateClient({
                   </div>
 
                   <div className="field">
-                    <label htmlFor="cot-margen">Margen sobre costo (%)</label>
+                    <LabelWithHint
+                      htmlFor="cot-margen"
+                      label="Margen sobre costo (%)"
+                      hint="Porcentaje aplicado sobre la suma de material, proceso y otros costos unitarios."
+                    />
                     <input
                       id="cot-margen"
                       type="number"
@@ -424,7 +433,11 @@ export function QuoteDraftCreateClient({
                     Vincular referencia externa (O/C cliente o EMITE · opcional)
                   </summary>
                   <div className="field" style={{ marginTop: '10px' }}>
-                    <label htmlFor="cot-ref">Referencia externa / O/C / EMITE (opcional)</label>
+                    <LabelWithHint
+                      htmlFor="cot-ref"
+                      label="Referencia externa / O/C / EMITE (opcional)"
+                      hint="Código manual para vincular una Orden de Compra del cliente o numeración heredada; déjalo vacío si nace en SYCLOX."
+                    />
                     <input
                       id="cot-ref"
                       value={referenciaEmite}

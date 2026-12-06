@@ -4,6 +4,7 @@ import { AlertTriangle, CheckCircle2, Coins, History, ShieldCheck, Wallet } from
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, type FormEvent } from 'react';
+import { FieldHint } from '@/ui/field-hint';
 import { Callout, DataCells, EmptyState, Panel, Status, type Tone } from '@/ui/primitives';
 import type {
   EstadoLiquidacionVisible,
@@ -374,7 +375,13 @@ export function PayrollClient({
               <>
                 <div className="finance-formula-box">
                   <div className="finance-formula-metric">
-                    <span>Horas validadas</span>
+                    <span className="field-label-row">
+                      <span>Horas validadas</span>
+                      <FieldHint
+                        text="Se multiplica horas validadas × tarifa DEMO por hora. Jornadas incompletas o sin validar no entran al cálculo."
+                        label="Ayuda sobre cálculo de horas validadas"
+                      />
+                    </span>
                     <strong>{(selected.minutosValidados / 60).toFixed(2)} h</strong>
                   </div>
                   <div className="finance-formula-metric">

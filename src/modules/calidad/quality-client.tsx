@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { AlertTriangle, Check, FileUp, Plus, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import { LabelWithHint } from '@/ui/field-hint';
 import { Callout, DataCells, Status, type Tone } from '@/ui/primitives';
 import { StepWizard } from '@/ui/step-wizard';
 import {
@@ -650,7 +651,11 @@ export function NewInspectionFormClient({
             content: (
               <div className="form-grid">
                 <div className="field">
-                  <label htmlFor="qa-resultado">Resultado</label>
+                  <LabelWithHint
+                    htmlFor="qa-resultado"
+                    label="Resultado"
+                    hint="Solo los lotes Conforme liberados pasan a Recepción; Observada o No conforme quedan retenidos hasta regularización."
+                  />
                   <select
                     id="qa-resultado"
                     value={resultado}

@@ -5,6 +5,7 @@ import { AlertTriangle, Factory, Package, Pause, Play, SquareCheck, Timer, Wrenc
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { ReporteMaterialPlantaRecord } from '@/server/db/types';
+import { LabelWithHint } from '@/ui/field-hint';
 import { Callout, Status, type Tone } from '@/ui/primitives';
 import {
   computeEffectiveSeconds,
@@ -565,7 +566,11 @@ export function ProgressFormClient({
                     </select>
                   </div>
                   <div className="field field--wide">
-                    <label htmlFor="av-cant">Cantidad procesada (piezas)</label>
+                    <LabelWithHint
+                      htmlFor="av-cant"
+                      label="Cantidad procesada (piezas)"
+                      hint="Descuenta el saldo pendiente de esta estación. Al llegar a saldo 0 se habilita Finalizar en el cronómetro."
+                    />
                     <input
                       id="av-cant"
                       type="number"

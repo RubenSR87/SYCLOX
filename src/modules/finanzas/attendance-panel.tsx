@@ -4,6 +4,7 @@ import { AlertTriangle, CheckCircle2, Clock, History, Plus } from 'lucide-react'
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, type FormEvent } from 'react';
+import { LabelWithHint } from '@/ui/field-hint';
 import { ButtonLink, Callout, DataCells, EmptyState, Panel, Status, type Tone } from '@/ui/primitives';
 import type { EstadoJornadaDemo, JornadaAsistenciaVista } from './admin-finance-service';
 import { soles } from './finance-demo';
@@ -590,7 +591,11 @@ export function AttendancePanel({
                     <hr className="fin-divider" />
                     <div className="form-grid">
                       <div className="field">
-                        <label htmlFor="val-entrada">Entrada validada</label>
+                        <LabelWithHint
+                          htmlFor="val-entrada"
+                          label="Entrada validada"
+                          hint="Solo las jornadas conciliadas y validadas aquí suman horas computables para el Paso 3 (Pagos al personal)."
+                        />
                         <input
                           id="val-entrada"
                           type="time"

@@ -12,6 +12,7 @@ import {
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, type FormEvent } from 'react';
+import { LabelWithHint } from '@/ui/field-hint';
 import { Callout, DataCells, EmptyState, Panel, RowLink, Status } from '@/ui/primitives';
 import type { MovimientoFinancieroDemoRecord } from '@/server/db/types';
 import { soles } from './finance-demo';
@@ -291,9 +292,14 @@ export function FinanceClient({
         <Panel title="Registrar movimiento DEMO (cobro o pago a proveedor)" icon={Plus}>
           <form onSubmit={handleCreate} className="panel-body stack-form">
             <div className="form-grid">
-              <label className="field">
-                <span>Tipo de movimiento</span>
+              <div className="field">
+                <LabelWithHint
+                  htmlFor="fin-tipo-mov"
+                  label="Tipo de movimiento"
+                  hint="Gestiona cobros a clientes o pagos a proveedores; los haberes del personal se administran en Paso 3."
+                />
                 <select
+                  id="fin-tipo-mov"
                   value={tipo}
                   onChange={(e) => setTipo(e.target.value as 'cobro' | 'pago')}
                   disabled={busy}
@@ -301,7 +307,7 @@ export function FinanceClient({
                   <option value="cobro">Cuenta por cobrar (cliente)</option>
                   <option value="pago">Cuenta por pagar (proveedor)</option>
                 </select>
-              </label>
+              </div>
 
               <label className="field">
                 <span>Estado inicial</span>

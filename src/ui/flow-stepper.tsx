@@ -1,6 +1,10 @@
-import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
+'use client';
+
+import { ArrowLeft, ArrowRight, Check, Lock } from 'lucide-react';
+import { m } from 'motion/react';
 import type { Route } from 'next';
 import Link from 'next/link';
+import { useId } from 'react';
 import type { FlowStepItem } from '@/modules/flujo/workflow-config';
 import { FlowIcon } from './flow-icon';
 
@@ -23,6 +27,7 @@ export function FlowStepper({
   showPrevNext?: boolean;
   compact?: boolean;
 }) {
+  const uid = useId();
   if (steps.length === 0) return null;
 
   const currentIndex = Math.max(
@@ -41,27 +46,85 @@ export function FlowStepper({
       aria-label={title ?? 'Flujo de trabajo'}
     >
       <div className="flow-stepper-head">
-        <div>
+        <div className="flow-stepper-title">
           {eyebrow && <span className="eyebrow">{eyebrow}</span>}
           {title && <h2>{title}</h2>}
         </div>
-        <span className="mono muted small">
-          Paso {String(currentIndex + 1).padStart(2, '0')} / {String(steps.length).padStart(2, '0')}
-        </span>
+        <div className="flow-stepper-meta">
+          <span className="flow-step-counter mono small">
+            Paso {String(currentIndex + 1).padStart(2, '0')} / {String(steps.length).padStart(2, '0')}
+          </span>
+          {showPrevNext && (previous?.href || next || nextDisabledReason) && (
+            <div className="flow-bar-actions-inline">
+              {previous?.href && (
+                <Link href={previous.href as Route} className="button button--quiet button--compact">
+                  <ArrowLeft size={15} aria-hidden="true" />
+                  <span>Anterior: {previous.shortLabel ?? previous.label}</span>
+                </Link>
+              )}
+              {next?.href && !nextDisabledReason ? (
+                <Link href={next.href as Route} className="button button--primary button--compact">
+                  <span>Siguiente: {next.shortLabel ?? next.label}</span>
+                  <ArrowRight size={15} aria-hidden="true" />
+                </Link>
+              ) : (
+                (next || nextDisabledReason) && (
+                  <span className="flow-bar-next-group">
+                    {nextDisabledReason && (
+                      <span className="small muted">{nextDisabledReason}</span>
+                    )}
+                    <button
+                      type="button"
+                      className="button button--secondary button--compact"
+                      disabled
+                      title={nextDisabledReason}
+                    >
+                      <span>Siguiente: {next?.shortLabel ?? next?.label ?? 'Continuar'}</span>
+                      <ArrowRight size={15} aria-hidden="true" />
+                    </button>
+                  </span>
+                )
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
       <div className="flow-progress-track" aria-hidden="true">
-        <div className="flow-progress-fill" style={{ width: `${pct}%` }} />
+        <m.div
+          className="flow-progress-fill"
+          initial={false}
+          style={{ transformOrigin: '0% 50%' }}
+          animate={{ scaleX: Math.max(0.05, pct / 100) }}
+          transition={{ type: 'spring', stiffness: 320, damping: 32 }}
+        />
       </div>
 
       <ol className="flow-rail">
         {steps.map((step, index) => {
           const isCurrent = step.status === 'current';
           const isCompleted = step.status === 'completed';
+          const lockedReason = step.locked
+            ? step.description ?? 'Etapa bloqueada hasta completar el requisito previo.'
+            : undefined;
           const nodeContent = (
             <>
+              {isCurrent && (
+                <m.span
+                  layoutId={`flow-active-${uid}`}
+                  className="flow-step-highlight"
+                  aria-hidden="true"
+                  transition={{ type: 'spring', stiffness: 420, damping: 36 }}
+                />
+              )}
               <span className="flow-step-num" aria-hidden="true">
-                {isCompleted ? <Check size={14} /> : String(index + 1).padStart(2, '0')}
+                {step.locked ? (
+                  <Lock size={12} />
+                ) : isCompleted ? (
+                  <Check size={14} />
+                ) : (
+                  String(index + 1).padStart(2, '0')
+                )}
               </span>
               <span className="flow-step-copy">
                 <strong className="flow-step-label">
@@ -83,6 +146,7 @@ export function FlowStepper({
               data-status={step.status}
               data-locked={step.locked ? 'true' : undefined}
               aria-current={isCurrent ? 'step' : undefined}
+              title={lockedReason}
             >
               {step.href && !isCurrent && !step.locked ? (
                 <Link href={step.href as Route} className="flow-step-link">
@@ -95,37 +159,6 @@ export function FlowStepper({
           );
         })}
       </ol>
-
-      {showPrevNext && (previous?.href || next || nextDisabledReason) && (
-        <div className="flow-bar-actions">
-          <div>
-            {previous?.href && (
-              <Link href={previous.href as Route} className="button button--quiet">
-                <ArrowLeft size={16} aria-hidden="true" />
-                <span>Anterior: {previous.shortLabel ?? previous.label}</span>
-              </Link>
-            )}
-          </div>
-          <div className="flow-bar-next-group">
-            {next?.href && !nextDisabledReason ? (
-              <Link href={next.href as Route} className="button button--primary">
-                <span>Siguiente: {next.shortLabel ?? next.label}</span>
-                <ArrowRight size={16} aria-hidden="true" />
-              </Link>
-            ) : (
-              (next || nextDisabledReason) && (
-                <>
-                  {nextDisabledReason && <span className="small muted">{nextDisabledReason}</span>}
-                  <button type="button" className="button button--secondary" disabled>
-                    <span>Siguiente: {next?.shortLabel ?? next?.label ?? 'Continuar'}</span>
-                    <ArrowRight size={16} aria-hidden="true" />
-                  </button>
-                </>
-              )
-            )}
-          </div>
-        </div>
-      )}
     </section>
   );
 }

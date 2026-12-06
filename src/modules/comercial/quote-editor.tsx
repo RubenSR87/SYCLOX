@@ -22,6 +22,7 @@ import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { LineaCostoEntrada, PermisoCodigo, ResultadoCalculo, VersionCotizacionRecord } from '@/server/db/types';
 import { buildCommercialFlowSteps } from '@/modules/flujo/workflow-config';
+import { LabelWithHint } from '@/ui/field-hint';
 import { FlowStepper } from '@/ui/flow-stepper';
 import { ButtonLink, Callout, DataCells, PageHeading, Panel, Status, type Tone } from '@/ui/primitives';
 import { PdfDocumentsPanel } from './pdf-documents-panel';
@@ -572,7 +573,11 @@ export function QuoteEditor({
                   }}
                 >
                   <div className="field">
-                    <label htmlFor="quote-margin">Margen sobre costo (%)</label>
+                    <LabelWithHint
+                      htmlFor="quote-margin"
+                      label="Margen sobre costo (%)"
+                      hint="Al guardar se crea una nueva versión de cotización manteniendo el historial anterior intacto."
+                    />
                     <input
                       id="quote-margin"
                       type="number"

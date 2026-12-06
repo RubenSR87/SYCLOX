@@ -157,6 +157,7 @@ export async function QualityDetail({ order, actor }: { order: OrdenListadoItem;
     activeStepId: 'calidad',
     permisos: actor.permisos,
     calidadLiberada,
+    recepcionCompletada: (order.recibidas ?? 0) >= order.cantidad && order.cantidad > 0,
   });
 
   return (
@@ -220,6 +221,9 @@ export function NewInspection({
     componenteId: string;
     numeroParte: string;
     estado?: string;
+    estadoOperativo?: string;
+    liberadas?: number;
+    cantidad?: number;
     completadas?: number;
   }[];
   initialOrden?: string;

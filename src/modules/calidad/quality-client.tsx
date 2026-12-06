@@ -567,6 +567,9 @@ export function NewInspectionFormClient({
     componenteId: string;
     numeroParte: string;
     estado?: string;
+    estadoOperativo?: string;
+    liberadas?: number;
+    cantidad?: number;
     completadas?: number;
   }[];
   initialOrden?: string;
@@ -582,6 +585,11 @@ export function NewInspectionFormClient({
             o.numeroOrden.toUpperCase() === initialOrden.trim().toUpperCase(),
         )
       : undefined) ??
+    ordenes.find(
+      (o) =>
+        o.estado === 'pendiente_calidad' &&
+        (o.liberadas ?? 0) < (o.cantidad ?? Number.MAX_SAFE_INTEGER),
+    ) ??
     ordenes.find((o) => o.estado === 'pendiente_calidad') ??
     ordenes[0];
 
@@ -688,7 +696,9 @@ export function NewInspectionFormClient({
                     {ordenes.map((o) => (
                       <option key={o.id} value={o.id}>
                         {o.numeroOrden} · {o.numeroParte}
-                        {o.estado ? ` (${orderEstadoLabel(o.estado)})` : ''}
+                        {(o.estadoOperativo ?? o.estado)
+                          ? ` (${o.estadoOperativo ?? orderEstadoLabel(o.estado)})`
+                          : ''}
                       </option>
                     ))}
                   </select>

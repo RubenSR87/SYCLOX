@@ -203,12 +203,14 @@ export function buildOrderFlowSteps({
   activeStepId,
   permisos,
   calidadLiberada = false,
+  recepcionCompletada = false,
 }: {
   numeroOrden: string;
   estadoOrden?: EstadoOrden;
   activeStepId: OrderFlowStepId;
   permisos: readonly string[];
   calidadLiberada?: boolean;
+  recepcionCompletada?: boolean;
 }): {
   steps: FlowStepItem[];
   previous: FlowStepItem | null;
@@ -299,10 +301,19 @@ export function buildOrderFlowSteps({
       (activeIdx !== -1 && idx < activeIdx) ||
       estadoOrden === 'entregada' ||
       step.orderRank < stateRank ||
-      (step.id === 'calidad' && calidadLiberada)
+      (step.id === 'calidad' && calidadLiberada) ||
+      (step.id === 'recepcion' && recepcionCompletada)
     ) {
       status = 'completed';
     }
+    const badge =
+      step.id === 'calidad' && calidadLiberada
+        ? 'Liberada'
+        : step.id === 'recepcion' && estadoOrden === 'entregada'
+          ? 'Entregada'
+          : step.id === 'recepcion' && recepcionCompletada
+            ? 'Recibida'
+            : undefined;
     return {
       id: step.id,
       label: step.label,
@@ -310,7 +321,7 @@ export function buildOrderFlowSteps({
       description: step.description,
       href: step.href,
       icon: step.icon,
-      badge: step.id === 'calidad' && calidadLiberada ? 'Liberada' : undefined,
+      badge,
       status,
     };
   });

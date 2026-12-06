@@ -72,8 +72,14 @@ export function estadoOrdenOperativoLabel(
     if ((order.recibidas ?? 0) >= order.cantidad && order.cantidad > 0) {
       return { label: 'Recibida · Lista para entrega', tone: 'good' };
     }
+    if ((order.recibidas ?? 0) > 0) {
+      return { label: `Recepción parcial (${order.recibidas}/${order.cantidad})`, tone: 'accent' };
+    }
     if ((order.liberadas ?? 0) >= order.cantidad && order.cantidad > 0) {
       return { label: 'Calidad liberada · En recepción', tone: 'accent' };
+    }
+    if ((order.liberadas ?? 0) > 0) {
+      return { label: `Calidad parcial (${order.liberadas}/${order.cantidad})`, tone: 'accent' };
     }
   }
   return estadoOrdenLabel(order.estado);

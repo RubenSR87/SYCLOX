@@ -1,5 +1,5 @@
 import { NewInspection } from '@/modules/calidad/quality-views';
-import { listarOrdenes } from '@/modules/produccion/orders-service';
+import { estadoOrdenOperativoLabel, listarOrdenes } from '@/modules/produccion/orders-service';
 import { requireInternalPageAccess } from '@/server/auth/guards';
 
 export const dynamic = 'force-dynamic';
@@ -32,6 +32,9 @@ export default async function NewInspectionPage({
         componenteId: o.componenteId,
         numeroParte: o.numeroParte,
         estado: o.estado,
+        estadoOperativo: estadoOrdenOperativoLabel(o).label,
+        liberadas: o.liberadas,
+        cantidad: o.cantidad,
         completadas: o.completadas,
       }))}
     />

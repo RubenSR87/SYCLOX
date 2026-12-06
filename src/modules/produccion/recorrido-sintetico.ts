@@ -262,11 +262,23 @@ export function proyectarRecorridoOrden(db: SycloxDatabase, orden: OrdenRecord) 
       operacionActualNombre: activeOp.nombre,
       responsableActual: activeOp.responsable,
     };
+  } else if (recibidasTotal >= orden.cantidad && orden.cantidad > 0) {
+    ubicacionActual = {
+      etapa: 'recepcion',
+      titulo: 'Recepción interna completa · Lista para entrega al cliente',
+      detalle: 'Todos los lotes fueron recibidos; falta confirmar despacho al cliente.',
+    };
   } else if (recibidasTotal > 0) {
     ubicacionActual = {
       etapa: 'recepcion',
       titulo: 'En recepción interna y cierre',
       detalle: 'Fabricación terminada; avance en ingreso interno de lotes.',
+    };
+  } else if (liberadasTotal >= orden.cantidad && orden.cantidad > 0) {
+    ubicacionActual = {
+      etapa: 'recepcion',
+      titulo: 'Calidad liberada · Pendiente de recepción interna',
+      detalle: 'Lotes liberados por Calidad y listos para ingreso en Recepción.',
     };
   } else {
     ubicacionActual = {

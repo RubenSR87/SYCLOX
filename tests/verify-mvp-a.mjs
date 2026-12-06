@@ -798,12 +798,26 @@ async function runBrowserRouteChecks() {
     const prodListAfterRec = await (await admin.fetch('/produccion')).text();
     assert.ok(prodListAfterRec.includes('Recibida · Lista para entrega'));
 
+    // En Recepciones (/produccion/recepciones), OP-1054 no debe duplicarse en Pendiente calidad ni mostrar ese badge
+    const recPanelResp = await materiales.fetch('/produccion/recepciones');
+    assert.equal(recPanelResp.status, 200);
+    const recPanelHtml = await recPanelResp.text();
+    const recPanelDomHtml = recPanelHtml.replace(/<script[\s\S]*?<\/script>/g, '');
+    assert.ok(recPanelDomHtml.includes('Recibida · Lista para entrega'));
+    assert.ok(recPanelDomHtml.includes('Lista para confirmar entrega al cliente'));
+    assert.equal(recPanelDomHtml.split('Recepcionar o consultar OP-1054').length - 1, 1);
+    assert.ok(!recPanelDomHtml.includes('>Pendiente calidad<'));
+
     // Fase 7 (#22): /produccion/recorrido soporta selector real OP-1054 y caso sintético
     const recOpHtml = await (await admin.fetch('/produccion/recorrido?orden=OP-1054')).text();
     assert.ok(recOpHtml.includes('OP-1054'));
     assert.ok(recOpHtml.includes('PED-0136'));
     assert.ok(recOpHtml.includes('L-MVP-50'));
     assert.ok(recOpHtml.includes('Ubicación actual de la hoja viajera'));
+    assert.ok(recOpHtml.includes('Recibida · Lista para entrega'));
+    assert.ok(recOpHtml.includes('Recepción interna completa · Lista para entrega al cliente'));
+    assert.ok(!recOpHtml.includes('>pendiente calidad<'));
+    assert.ok(!recOpHtml.includes('(pendiente_calidad)'));
     assert.ok(recOpHtml.includes('route-banner'));
     assert.ok(!recOpHtml.includes('quote-total'));
     assert.ok(recOpHtml.includes('route-flow'));

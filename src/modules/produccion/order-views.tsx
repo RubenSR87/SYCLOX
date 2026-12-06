@@ -101,6 +101,7 @@ export function OrderView({
     activeStepId: 'orden',
     permisos,
     calidadLiberada: (order.liberadas ?? 0) >= order.cantidad && order.cantidad > 0,
+    recepcionCompletada: (order.recibidas ?? 0) >= order.cantidad && order.cantidad > 0,
   });
 
   return (

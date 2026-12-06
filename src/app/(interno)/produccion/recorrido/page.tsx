@@ -12,7 +12,11 @@ import {
 } from 'lucide-react';
 import type { Metadata } from 'next';
 import { hasPermission, requireInternalPageAccess } from '@/server/auth/guards';
-import { findOrdenByIdOrNumero, listarOrdenes } from '@/modules/produccion/orders-service';
+import {
+  estadoOrdenOperativoLabel,
+  findOrdenByIdOrNumero,
+  listarOrdenes,
+} from '@/modules/produccion/orders-service';
 import {
   consultarRecorridoSintetico,
   proyectarRecorridoOrden,
@@ -169,7 +173,8 @@ export default async function RecorridoPage({
                 </option>
                 {visibles.items.map((item) => (
                   <option key={item.id} value={item.numeroOrden}>
-                    {item.numeroOrden} · {item.numeroParte} · {item.referenciaPedido} ({item.estado})
+                    {item.numeroOrden} · {item.numeroParte} · {item.referenciaPedido} (
+                    {estadoOrdenOperativoLabel(item).label})
                   </option>
                 ))}
               </select>
@@ -209,19 +214,17 @@ export default async function RecorridoPage({
                   : 'Consulta el resumen general de avance de la orden.'}
               </p>
             </div>
-            <Status
-              tone={
-                recorrido.ubicacionActual.etapa === 'entregada'
-                  ? 'good'
-                  : recorrido.ubicacionActual.etapa === 'sin_programar'
-                    ? 'neutral'
-                    : 'accent'
-              }
-            >
-              {recorrido.esSintetico
-                ? 'Caso demo cerrado'
-                : recorrido.estado.replace('_', ' ')}
-            </Status>
+            {(() => {
+              const recorridoStatus = recorrido.esSintetico
+                ? { label: 'Caso demo cerrado', tone: 'good' as const }
+                : estadoOrdenOperativoLabel({
+                    estado: recorrido.estado,
+                    cantidad: recorrido.objetivo,
+                    liberadas: recorrido.liberadas,
+                    recibidas: recorrido.recibidas,
+                  });
+              return <Status tone={recorridoStatus.tone}>{recorridoStatus.label}</Status>;
+            })()}
           </div>
 
           <div className="route-stage-bar" role="list" aria-label="Macroetapas de la orden">

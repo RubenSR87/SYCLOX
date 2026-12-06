@@ -1,6 +1,9 @@
 import { ArrowLeft, FileSpreadsheet, Layers, Package } from 'lucide-react';
 import { buildOperationalStageFlow, buildOrderFlowSteps } from '@/modules/flujo/workflow-config';
-import type { OrdenListadoItem } from '@/modules/produccion/orders-service';
+import {
+  estadoOrdenOperativoLabel,
+  type OrdenListadoItem,
+} from '@/modules/produccion/orders-service';
 import type { Actor } from '@/server/auth/actor';
 import { hasPermission } from '@/server/auth/guards';
 import type { PermisoCodigo } from '@/server/db/types';
@@ -69,6 +72,7 @@ function renderOrderGroupPanel({
         <ul className="records">
           {orders.map((order) => {
             const res = resumenPorOrden[order.id];
+            const orderStatus = estadoOrdenOperativoLabel(order);
             const totalesTexto =
               res && res.totalesConsumo.length > 0
                 ? res.totalesConsumo.map((t) => `${t.registrado} ${t.unidad}`).join(' · ')
@@ -100,6 +104,7 @@ function renderOrderGroupPanel({
                   </div>
 
                   <div className="record-actions">
+                    <Status tone={orderStatus.tone}>{orderStatus.label}</Status>
                     {res && res.reportesPendientes > 0 && (
                       <Status tone="warning">
                         {res.reportesPendientes === 1
@@ -255,6 +260,8 @@ export async function MaterialDetail({
     estadoOrden: order.estado,
     activeStepId: 'materiales',
     permisos: actor.permisos,
+    calidadLiberada: (order.liberadas ?? 0) >= order.cantidad && order.cantidad > 0,
+    recepcionCompletada: (order.recibidas ?? 0) >= order.cantidad && order.cantidad > 0,
   });
 
   return (

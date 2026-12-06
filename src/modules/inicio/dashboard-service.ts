@@ -141,8 +141,8 @@ export async function obtenerResumenOperativo(
     },
     {
       id: 'pendiente_calidad',
-      nombre: 'Calidad',
-      detalle: 'Control final',
+      nombre: 'Calidad y recepción',
+      detalle: 'Control, liberación y recepción',
       cantidad: totalesPorEstado.pendiente_calidad,
       activa: false,
     },

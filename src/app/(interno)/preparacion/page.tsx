@@ -1,7 +1,7 @@
 import { ClipboardList, FileCheck2, Search } from 'lucide-react';
 import { notFound } from 'next/navigation';
 import { buildOperationalStageFlow } from '@/modules/flujo/workflow-config';
-import { listarOrdenes } from '@/modules/produccion/orders-service';
+import { estadoOrdenOperativoLabel, listarOrdenes } from '@/modules/produccion/orders-service';
 import { TechnicalPanel } from '@/modules/produccion/technical-panel';
 import { listTechnical } from '@/modules/produccion/technical-service';
 import { requireInternalPageAccess } from '@/server/auth/guards';
@@ -67,12 +67,7 @@ export default async function PreparationPage({
                 {items.map((item) => (
                   <option key={item.id} value={item.numeroOrden}>
                     {item.numeroOrden} · {item.numeroParte} · {item.componenteNombre} (
-                    {item.estado === 'en_produccion'
-                      ? 'En producción'
-                      : item.estado === 'pendiente_calidad'
-                        ? 'Pendiente de calidad'
-                        : item.estado.replace(/_/g, ' ')}
-                    )
+                    {estadoOrdenOperativoLabel(item).label})
                   </option>
                 ))}
               </select>

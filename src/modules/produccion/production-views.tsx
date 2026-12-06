@@ -111,7 +111,7 @@ export function ProductionView({
                   <option value="pendiente">Pendiente</option>
                   <option value="programada">Programada</option>
                   <option value="en_produccion">En producción</option>
-                  <option value="pendiente_calidad">Pendiente calidad</option>
+                  <option value="pendiente_calidad">Calidad / Recepción</option>
                   <option value="entregada">Entregada</option>
                 </select>
               </div>
@@ -454,6 +454,8 @@ export function ProgressView({
         estadoOrden: orden.estado,
         activeStepId: 'avances',
         permisos,
+        calidadLiberada: (orden.liberadas ?? 0) >= orden.cantidad && orden.cantidad > 0,
+        recepcionCompletada: (orden.recibidas ?? 0) >= orden.cantidad && orden.cantidad > 0,
       })
     : null;
   const plantSteps = !canReadOrder

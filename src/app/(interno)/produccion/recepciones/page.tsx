@@ -6,7 +6,7 @@ import {
   type ResumenRecepcionListaOrden,
 } from '@/modules/calidad/quality-service';
 import {
-  estadoOrdenLabel,
+  estadoOrdenOperativoLabel,
   listarOrdenes,
   type OrdenListadoItem,
 } from '@/modules/produccion/orders-service';
@@ -138,18 +138,26 @@ export default async function ReceptionIndex({
   const listasParaRecepcion = items.filter(
     (order) => (resumenPorOrden[order.id]?.unidadesDisponibles ?? 0) > 0,
   );
-  const pendientesCalidad = items.filter((order) => {
-    const res = resumenPorOrden[order.id];
-    if ((res?.unidadesDisponibles ?? 0) > 0) return false;
-    return order.estado === 'pendiente_calidad';
-  });
   const completadas = items.filter((order) => {
     const res = resumenPorOrden[order.id];
     if ((res?.unidadesDisponibles ?? 0) > 0) return false;
     return (
       order.estado === 'entregada' ||
-      Boolean(res && res.lotesLiberados > 0 && res.unidadesDisponibles === 0)
+      Boolean(
+        res &&
+          res.lotesLiberados > 0 &&
+          res.unidadesDisponibles === 0 &&
+          res.unidadesRecibidas >= order.cantidad &&
+          order.cantidad > 0,
+      )
     );
+  });
+  const completadasIds = new Set(completadas.map((o) => o.id));
+  const pendientesCalidad = items.filter((order) => {
+    const res = resumenPorOrden[order.id];
+    if ((res?.unidadesDisponibles ?? 0) > 0) return false;
+    if (completadasIds.has(order.id)) return false;
+    return order.estado === 'pendiente_calidad';
   });
   const enFabricacion = items.filter(
     (order) =>
@@ -224,6 +232,7 @@ export default async function ReceptionIndex({
           <ul className="records">
             {pendientesCalidad.map((order) => {
               const res = resumenPorOrden[order.id];
+              const st = estadoOrdenOperativoLabel(order);
               const dep =
                 res && res.totalInspecciones > 0
                   ? 'Inspeccionada: falta que Calidad libere el lote conforme'
@@ -232,7 +241,7 @@ export default async function ReceptionIndex({
                 order,
                 res,
                 dep,
-                <Status tone="warning">Pendiente calidad</Status>,
+                <Status tone={st.tone}>{st.label}</Status>,
               );
             })}
           </ul>
@@ -252,7 +261,7 @@ export default async function ReceptionIndex({
           <ul className="records">
             {enFabricacion.map((order) => {
               const res = resumenPorOrden[order.id];
-              const st = estadoOrdenLabel(order.estado);
+              const st = estadoOrdenOperativoLabel(order);
               return renderOrderBlock(
                 order,
                 res,
@@ -273,11 +282,15 @@ export default async function ReceptionIndex({
           <ul className="records">
             {completadas.map((order) => {
               const res = resumenPorOrden[order.id];
-              const st = estadoOrdenLabel(order.estado);
+              const st = estadoOrdenOperativoLabel(order);
+              const dep =
+                order.estado === 'entregada'
+                  ? `Recepción y despacho completados (${res?.unidadesRecibidas ?? order.cantidad} uds.)`
+                  : `Recepción completada (${res?.unidadesRecibidas ?? 0} uds.) · Lista para confirmar entrega al cliente`;
               return renderOrderBlock(
                 order,
                 res,
-                `Recepción completada (${res?.unidadesRecibidas ?? 0} uds. recibidas)`,
+                dep,
                 <Status tone={st.tone}>{st.label}</Status>,
               );
             })}

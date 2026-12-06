@@ -493,3 +493,56 @@ export async function registrarRecepcion(actor: Actor, orderKey: string, input: 
     },
   });
 }
+
+export interface ResumenCalidadOrden {
+  totalLotes: number;
+  inspeccionadas: number;
+  liberadas: number;
+  pendientesLiberar: number;
+  bloqueadas: number;
+}
+
+export async function resumenCalidadPorOrden(
+  actor: Actor,
+  ordenIds: readonly string[],
+): Promise<Record<string, ResumenCalidadOrden>> {
+  requirePermission(actor, 'calidad.inspecciones.leer');
+  const db = await readState();
+  const requested = new Set(ordenIds);
+  const summary: Record<string, ResumenCalidadOrden> = {};
+
+  for (const order of db.ordenes) {
+    if (!requested.has(order.id) || !canAccessEmpresa(actor, order.empresaId)) continue;
+    const orderInspections = db.inspecciones.filter((insp) => insp.ordenId === order.id);
+    const orderReleases = db.liberaciones ?? [];
+
+    let inspeccionadas = 0;
+    let liberadas = 0;
+    let pendientesLiberar = 0;
+    let bloqueadas = 0;
+
+    for (const insp of orderInspections) {
+      const qty = insp.cantidadInspeccionada ?? 0;
+      inspeccionadas += qty;
+      const libInsp = sum(orderReleases.filter((rel) => rel.inspeccionId === insp.id));
+      if (insp.resultadoEfectivo === 'conforme') {
+        liberadas += libInsp;
+        if (insp.loteCodigo) {
+          pendientesLiberar += Math.max(0, qty - libInsp);
+        }
+      } else {
+        bloqueadas += qty;
+      }
+    }
+
+    summary[order.id] = {
+      totalLotes: orderInspections.filter((insp) => Boolean(insp.loteCodigo)).length,
+      inspeccionadas,
+      liberadas,
+      pendientesLiberar,
+      bloqueadas,
+    };
+  }
+
+  return summary;
+}

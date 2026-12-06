@@ -772,6 +772,15 @@ async function runBrowserRouteChecks() {
     );
     assert.equal(libRes.response.status, 201);
 
+    // Tras liberar el 100% de OP-1054, /calidad y /calidad/OP-1054 deben reflejar estado verde liberado (no pendiente_calidad crudo)
+    const calListAfterRelease = await (await quality.fetch('/calidad')).text();
+    assert.ok(calListAfterRelease.includes('Calidad liberada · Lista para Recepción'));
+    assert.ok(!calListAfterRelease.includes('>pendiente_calidad<'));
+
+    const calDetailAfterRelease = await (await quality.fetch('/calidad/OP-1054')).text();
+    assert.ok(calDetailAfterRelease.includes('Calidad liberada al 100%'));
+    assert.ok(calDetailAfterRelease.includes('Lote liberado (50/50 uds.)'));
+
     const recMeta = await admin.json('/api/v1/ordenes/ord-1054/recepciones');
     const recRes = await admin.json('/api/v1/ordenes/ord-1054/recepciones', {
       method: 'POST',

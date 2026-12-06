@@ -3,7 +3,7 @@ import type { PermisoCodigo } from '@/server/db/types';
 import { buildOperationalStageFlow, buildOrderFlowSteps } from '@/modules/flujo/workflow-config';
 import { hasPermission } from '@/server/auth/guards';
 import { FlowStepper } from '@/ui/flow-stepper';
-import { listarInspecciones } from './quality-service';
+import { listarInspecciones, type ResumenCalidadOrden } from './quality-service';
 import { trazabilidad } from './trazabilidad-service';
 import { ArrowLeft, Plus, ShieldCheck } from 'lucide-react';
 import {
@@ -13,16 +13,56 @@ import {
   Panel,
   RowLink,
   Status,
+  type Tone,
 } from '@/ui/primitives';
 import type { OrdenListadoItem } from '@/modules/produccion/orders-service';
 import { NewInspectionFormClient, QualityDetailClient } from './quality-client';
 
+function qualityOrderBadge(
+  order: OrdenListadoItem,
+  resumen?: ResumenCalidadOrden,
+): { label: string; tone: Tone } {
+  if (order.estado === 'entregada') {
+    return { label: 'Entregada', tone: 'good' };
+  }
+  if (resumen && resumen.liberadas >= order.cantidad && order.cantidad > 0) {
+    return { label: 'Calidad liberada · Lista para Recepción', tone: 'good' };
+  }
+  if (resumen && resumen.liberadas > 0) {
+    return {
+      label: `Liberación parcial (${resumen.liberadas}/${order.cantidad} uds.)`,
+      tone: 'accent',
+    };
+  }
+  if (resumen && resumen.pendientesLiberar > 0) {
+    return {
+      label: `Conforme · Falta liberar (${resumen.pendientesLiberar} uds.)`,
+      tone: 'warning',
+    };
+  }
+  if (resumen && resumen.bloqueadas > 0) {
+    return { label: 'Con lote observado / bloqueado', tone: 'danger' };
+  }
+  switch (order.estado) {
+    case 'pendiente_calidad':
+      return { label: 'Pendiente de inspección', tone: 'warning' };
+    case 'en_produccion':
+      return { label: 'En producción', tone: 'accent' };
+    case 'programada':
+      return { label: 'Programada', tone: 'neutral' };
+    case 'pendiente':
+      return { label: 'Pendiente', tone: 'neutral' };
+  }
+}
+
 export function QualityList({
   ordenes,
+  resumenPorOrden = {},
   canCreate = true,
   permisos = [],
 }: {
   ordenes: OrdenListadoItem[];
+  resumenPorOrden?: Record<string, ResumenCalidadOrden>;
   canCreate?: boolean;
   permisos?: readonly PermisoCodigo[];
 }) {
@@ -59,28 +99,33 @@ export function QualityList({
       >
         {ordenes.length ? (
           <ul className="records">
-            {ordenes.map((order) => (
-              <li key={order.id}>
-                <div className="record-copy">
-                  <strong className="code">
-                    {order.numeroOrden} · {order.numeroParte}
-                  </strong>
-                  <p>
-                    {order.componenteNombre} · {order.empresaNombre} ({order.completadas}/
-                    {order.cantidad} uds.)
-                  </p>
-                </div>
-                <div className="record-actions">
-                  <Status tone={order.estado === 'pendiente_calidad' ? 'warning' : 'neutral'}>
-                    {order.estado}
-                  </Status>
-                  <RowLink
-                    href={'/calidad/' + order.numeroOrden}
-                    label={'Ver calidad de ' + order.numeroOrden}
-                  />
-                </div>
-              </li>
-            ))}
+            {ordenes.map((order) => {
+              const resumen = resumenPorOrden[order.id];
+              const badge = qualityOrderBadge(order, resumen);
+              return (
+                <li key={order.id}>
+                  <div className="record-copy">
+                    <strong className="code">
+                      {order.numeroOrden} · {order.numeroParte}
+                    </strong>
+                    <p>
+                      {order.componenteNombre} · {order.empresaNombre} ({order.completadas}/
+                      {order.cantidad} uds.)
+                      {resumen && (resumen.liberadas > 0 || resumen.pendientesLiberar > 0)
+                        ? ` · Liberadas: ${resumen.liberadas}/${order.cantidad} uds.`
+                        : ''}
+                    </p>
+                  </div>
+                  <div className="record-actions">
+                    <Status tone={badge.tone}>{badge.label}</Status>
+                    <RowLink
+                      href={'/calidad/' + order.numeroOrden}
+                      label={'Ver calidad de ' + order.numeroOrden}
+                    />
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         ) : (
           <EmptyState title="Sin órdenes disponibles">
@@ -101,11 +146,17 @@ export async function QualityDetail({ order, actor }: { order: OrdenListadoItem;
       : [],
   ]);
   const inspecciones = inspResult.items;
+  const totalLiberadas = inspecciones.reduce(
+    (acc, i) => acc + (i.resultadoEfectivo === 'conforme' ? i.liberadoTotal : 0),
+    0,
+  );
+  const calidadLiberada = totalLiberadas >= order.cantidad && order.cantidad > 0;
   const orderFlow = buildOrderFlowSteps({
     numeroOrden: order.numeroOrden,
     estadoOrden: order.estado,
     activeStepId: 'calidad',
     permisos: actor.permisos,
+    calidadLiberada,
   });
 
   return (
@@ -151,6 +202,9 @@ export async function QualityDetail({ order, actor }: { order: OrdenListadoItem;
         canRegularize={hasPermission(actor, 'calidad.regularizar')}
         canReadCertificate={hasPermission(actor, 'calidad.certificados.leer')}
         canUploadCertificate={hasPermission(actor, 'calidad.certificados.editar')}
+        ordenCantidad={order.cantidad}
+        estadoOrden={order.estado}
+        canReadReceptions={hasPermission(actor, 'produccion.recepciones.leer')}
       />
     </>
   );

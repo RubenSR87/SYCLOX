@@ -1,7 +1,8 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, Check, FileUp, Plus, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, Check, CheckCircle2, FileUp, Plus, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { LabelWithHint } from '@/ui/field-hint';
@@ -27,6 +28,7 @@ function resultTone(res: ResultadoInspeccion): { label: string; tone: Tone } {
 
 export function QualityDetailClient({
   ordenId,
+  numeroOrden,
   initialInspecciones,
   initialTotalInspecciones,
   initialEventos,
@@ -35,6 +37,9 @@ export function QualityDetailClient({
   canRegularize,
   canReadCertificate = true,
   canUploadCertificate = false,
+  ordenCantidad = 0,
+  estadoOrden = '',
+  canReadReceptions = false,
 }: {
   ordenId: string;
   numeroOrden: string;
@@ -48,7 +53,11 @@ export function QualityDetailClient({
   canRegularize: boolean;
   canReadCertificate?: boolean;
   canUploadCertificate?: boolean;
+  ordenCantidad?: number;
+  estadoOrden?: string;
+  canReadReceptions?: boolean;
 }) {
+  const router = useRouter();
   const qualityPort = useMemo(() => createHttpQualityPort(), []);
 
   const [inspecciones, setInspecciones] = useState<InspeccionVista[]>(initialInspecciones);
@@ -182,17 +191,63 @@ export function QualityDetailClient({
       `Liberadas ${res.data.liberacion.cantidad} piezas del lote ${res.data.liberacion.loteCodigo}.`,
     );
     await reloadQualityState();
+    router.refresh();
   }
 
+  const totalLiberadas = inspecciones.reduce(
+    (sum, i) => sum + (i.resultadoEfectivo === 'conforme' ? i.liberadoTotal : 0),
+    0,
+  );
+  const totalPendientesLiberar = inspecciones.reduce(
+    (sum, i) =>
+      sum +
+      (i.resultadoEfectivo === 'conforme' && i.loteCodigo
+        ? Math.max(0, (i.cantidadInspeccionada ?? 0) - i.liberadoTotal)
+        : 0),
+    0,
+  );
+  const totalBloqueadas = inspecciones.reduce(
+    (sum, i) => sum + (i.resultadoEfectivo !== 'conforme' ? (i.cantidadInspeccionada ?? 0) : 0),
+    0,
+  );
   const hasBlocked = inspecciones.some((i) => i.resultadoEfectivo !== 'conforme');
 
   return (
     <div className="stack">
-      {hasBlocked && (
-        <Callout title="Lote con observación o no conformidad abierta" icon={AlertTriangle} tone="danger">
-          Un lote no conforme bloquea su liberación y recepción hasta registrar una regularización conforme explícita.
+      {estadoOrden === 'entregada' ? (
+        <Callout title="Orden entregada" icon={CheckCircle2} tone="good">
+          Todas las liberaciones e ingresos de esta orden ya fueron completados.
         </Callout>
-      )}
+      ) : ordenCantidad > 0 && totalLiberadas >= ordenCantidad ? (
+        <Callout
+          title="Calidad liberada al 100% · Lista para Recepción"
+          icon={CheckCircle2}
+          tone="good"
+        >
+          Se liberaron {totalLiberadas}/{ordenCantidad} uds. conformes.{' '}
+          {canReadReceptions && (
+            <Link
+              className="text-link"
+              href={`/produccion/${encodeURIComponent(numeroOrden)}/recepcion`}
+            >
+              Ir a Recepción interna
+            </Link>
+          )}
+        </Callout>
+      ) : totalPendientesLiberar > 0 ? (
+        <Callout title="Lotes conformes listos para liberar" icon={ShieldCheck} tone="warning">
+          Tienes {totalPendientesLiberar} ud(s). conformes pendientes de liberar. Usa el botón{' '}
+          <strong>Liberar lote</strong> en la tarjeta correspondiente.
+        </Callout>
+      ) : hasBlocked || totalBloqueadas > 0 ? (
+        <Callout
+          title="Lotes retenidos por dictamen de calidad"
+          icon={AlertTriangle}
+          tone="danger"
+        >
+          Un lote observado o no conforme bloquea su liberación y recepción hasta regularizarlo a Conforme.
+        </Callout>
+      ) : null}
 
       {errorMessage && (
         <p className="access-error" role="alert">
@@ -303,28 +358,55 @@ export function QualityDetailClient({
                         {insp.resultadoEfectivo === 'conforme' ? 'Cambiar dictamen' : 'Regularizar'}
                       </button>
                     )}
-                    {canRelease && insp.resultadoEfectivo === 'conforme' && pendingRelease > 0 && (
-                      <div className="actions">
-                        <input
-                          type="number"
-                          min={1}
-                          max={pendingRelease}
-                          aria-label={`Cantidad a liberar de ${insp.loteCodigo ?? insp.id}`}
-                          value={libQty[insp.id] ?? String(pendingRelease)}
-                          onChange={(e) =>
-                            setLibQty((prev) => ({ ...prev, [insp.id]: e.target.value }))
-                          }
-                          style={{ width: '92px', minHeight: '40px', padding: '6px 8px' }}
-                        />
-                        <button
-                          type="button"
-                          className="button button--primary"
-                          disabled={busy}
-                          onClick={() => void handleRelease(insp)}
-                        >
-                          Liberar lote
-                        </button>
-                      </div>
+                    {insp.resultadoEfectivo === 'conforme' &&
+                    insp.liberadoTotal > 0 &&
+                    pendingRelease === 0 ? (
+                      <Status tone="good">
+                        {`Lote liberado (${insp.liberadoTotal}/${insp.cantidadInspeccionada ?? insp.liberadoTotal} uds.)`}
+                      </Status>
+                    ) : null}
+                    {canRelease &&
+                      insp.resultadoEfectivo === 'conforme' &&
+                      Boolean(insp.loteCodigo) &&
+                      pendingRelease > 0 && (
+                        <div className="actions">
+                          <label
+                            className="small muted"
+                            htmlFor={`lib-qty-${insp.id}`}
+                          >
+                            Cantidad a liberar:
+                          </label>
+                          <input
+                            id={`lib-qty-${insp.id}`}
+                            type="number"
+                            min={1}
+                            max={pendingRelease}
+                            aria-label={`Cantidad a liberar de ${insp.loteCodigo ?? insp.id}`}
+                            value={libQty[insp.id] ?? String(pendingRelease)}
+                            onChange={(e) =>
+                              setLibQty((prev) => ({ ...prev, [insp.id]: e.target.value }))
+                            }
+                            style={{ width: '92px', minHeight: '40px', padding: '6px 8px' }}
+                          />
+                          <button
+                            type="button"
+                            className="button button--primary"
+                            disabled={busy}
+                            onClick={() => void handleRelease(insp)}
+                          >
+                            Liberar lote
+                          </button>
+                        </div>
+                      )}
+                    {insp.resultadoEfectivo !== 'conforme' && (
+                      <span className="small muted">
+                        Dictamen {effBadge.label}: regulariza a Conforme para habilitar la liberación.
+                      </span>
+                    )}
+                    {(!insp.loteCodigo || !insp.cantidadInspeccionada) && (
+                      <span className="small muted">
+                        Inspección referencial sin lote cuantificado. Registra una inspección por lote para liberar unidades.
+                      </span>
                     )}
                   </div>
                   {canUploadCertificate && certTargetId === insp.id && (

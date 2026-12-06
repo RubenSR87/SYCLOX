@@ -20,7 +20,7 @@ import {
   Status,
 } from '@/ui/primitives';
 import {
-  estadoOrdenLabel,
+  estadoOrdenOperativoLabel,
   formatIsoDateShort,
   type OrdenListadoItem,
   type PedidoAceptadoResumen,
@@ -85,7 +85,7 @@ export function OrderView({
   permisos?: readonly PermisoCodigo[];
 }) {
   const url = '/produccion/' + order.numeroOrden;
-  const st = estadoOrdenLabel(order.estado);
+  const st = estadoOrdenOperativoLabel(order);
   const percent =
     order.cantidad > 0 ? Math.round((order.completadas / order.cantidad) * 100) : 0;
   const hasPerm = (p: PermisoCodigo) => permisos.includes(p);
@@ -100,6 +100,7 @@ export function OrderView({
     estadoOrden: order.estado,
     activeStepId: 'orden',
     permisos,
+    calidadLiberada: (order.liberadas ?? 0) >= order.cantidad && order.cantidad > 0,
   });
 
   return (

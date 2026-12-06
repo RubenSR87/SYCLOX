@@ -794,6 +794,10 @@ async function runBrowserRouteChecks() {
     });
     assert.equal(recRes.response.status, 201);
 
+    // En Planeamiento (/produccion), OP-1054 ya debe reflejar "Recibida · Lista para entrega" en verde
+    const prodListAfterRec = await (await admin.fetch('/produccion')).text();
+    assert.ok(prodListAfterRec.includes('Recibida · Lista para entrega'));
+
     // Fase 7 (#22): /produccion/recorrido soporta selector real OP-1054 y caso sintético
     const recOpHtml = await (await admin.fetch('/produccion/recorrido?orden=OP-1054')).text();
     assert.ok(recOpHtml.includes('OP-1054'));
@@ -886,6 +890,28 @@ async function runBrowserRouteChecks() {
       (await clientUser.fetch('/api/v1/ordenes/ord-1054/documentos/remision')).status,
       403,
     );
+
+    // Entrega final al cliente (Elsi / Logística con ordenes.entregar) y visibilidad en Portal Cliente
+    const delivRes = await materiales.json('/api/v1/ordenes/ord-1054/entregas', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
+      body: JSON.stringify({
+        fechaEntrega: '2026-12-06',
+        referencia: 'GUIA-MVP-1054',
+        identificacion: { tipo: 'lote', codigo: 'L-MVP-50' },
+      }),
+    });
+    assert.equal(delivRes.response.status, 201);
+    assert.equal(delivRes.body.data.orden.estado, 'entregada');
+
+    const portalDeliveredListHtml = await (await clientUser.fetch('/portal/pedidos')).text();
+    assert.ok(portalDeliveredListHtml.includes('PED-0136'));
+    assert.ok(portalDeliveredListHtml.includes('Entregado'));
+
+    const portalDeliveredDetailHtml = await (
+      await clientUser.fetch('/portal/pedidos/PED-0136')
+    ).text();
+    assert.ok(portalDeliveredDetailHtml.includes('GUIA-MVP-1054'));
 
     // Posventa del portal cliente: Empresa A no debe ver reportes ni pedidos de Empresa B (PED-0127 / REP-0112)
     const portalRepListRes = await clientUser.fetch('/portal/reportes');

@@ -130,6 +130,7 @@ const PERFIL_PERMISOS: Record<PerfilCodigo, readonly PermisoCodigo[]> = {
     'materiales.importar',
     'produccion.recepciones.leer',
     'produccion.recepciones.crear',
+    'ordenes.entregar',
   ],
   comercial: [
     'comercial.solicitudes.leer',

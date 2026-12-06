@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { ClipboardList } from 'lucide-react';
 import { EmptyState, Progress, RowLink, Status, type Tone } from '@/ui/primitives';
 import { completion, type DemoOrder } from './demo';
-import type { OrdenListadoItem } from './orders-service';
+import { estadoOrdenOperativoLabel, type OrdenListadoItem } from './orders-service';
 
 export interface OrderCollectionEntry {
   id: string;
@@ -30,23 +30,8 @@ function formatDate(isoOrFormatted: string): string {
   return isoOrFormatted;
 }
 
-function mapEstadoToUi(estado: OrdenListadoItem['estado']): { phase: string; tone: Tone } {
-  switch (estado) {
-    case 'pendiente':
-      return { phase: 'Pendiente', tone: 'neutral' };
-    case 'programada':
-      return { phase: 'Programada', tone: 'accent' };
-    case 'en_produccion':
-      return { phase: 'En producción', tone: 'accent' };
-    case 'pendiente_calidad':
-      return { phase: 'Pendiente calidad', tone: 'warning' };
-    case 'entregada':
-      return { phase: 'Entregada', tone: 'good' };
-  }
-}
-
 export function fromOrdenListadoItem(item: OrdenListadoItem): OrderCollectionEntry {
-  const ui = mapEstadoToUi(item.estado);
+  const ui = estadoOrdenOperativoLabel(item);
   return {
     id: item.id,
     numeroOrden: item.numeroOrden,
@@ -56,7 +41,7 @@ export function fromOrdenListadoItem(item: OrdenListadoItem): OrderCollectionEnt
     photo: item.foto,
     quantity: item.cantidad,
     completed: item.completadas,
-    phase: ui.phase,
+    phase: ui.label,
     tone: ui.tone,
     date: formatDate(item.fechaRequerida),
     priority: item.prioridad,

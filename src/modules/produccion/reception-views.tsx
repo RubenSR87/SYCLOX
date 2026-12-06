@@ -18,12 +18,14 @@ export async function ReceptionView({ order, actor }: { order: OrdenListadoItem;
     recepciones: result.items,
     totalRecepciones: result.meta.total,
     resumenOrigen: result.meta.resumenOrigen,
+    entregaCliente: result.meta.entregaCliente,
   };
   const orderFlow = buildOrderFlowSteps({
     numeroOrden: order.numeroOrden,
     estadoOrden: order.estado,
     activeStepId: 'recepcion',
     permisos: actor.permisos,
+    calidadLiberada: (order.liberadas ?? 0) >= order.cantidad && order.cantidad > 0,
   });
 
   return (
@@ -54,6 +56,10 @@ export async function ReceptionView({ order, actor }: { order: OrdenListadoItem;
         numeroParte={order.numeroParte}
         initialSummary={summary}
         canReceive={hasPermission(actor, 'produccion.recepciones.crear')}
+        canDeliver={hasPermission(actor, 'ordenes.entregar')}
+        ordenCantidad={order.cantidad}
+        estadoOrden={order.estado}
+        initialEntrega={result.meta.entregaCliente ?? null}
       />
       <PdfDocumentsPanel
         mode="orden"

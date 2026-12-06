@@ -134,6 +134,20 @@ export interface ResumenOrigenRecepcion {
   totalLiberaciones: number;
 }
 
+export interface EntregaClienteVista {
+  id: string;
+  pedidoId: string;
+  ordenId: string;
+  empresaId: string;
+  componenteId: string;
+  fechaEntrega: string;
+  referencia: string;
+  identificacion: {
+    tipo: 'pieza' | 'lote' | 'item';
+    codigo: string;
+  };
+}
+
 export interface ResumenRecepcionesOrden {
   ordenId: string;
   versionOrden: number;
@@ -141,6 +155,7 @@ export interface ResumenRecepcionesOrden {
   recepciones: RecepcionVista[];
   totalRecepciones?: number;
   resumenOrigen?: ResumenOrigenRecepcion;
+  entregaCliente?: EntregaClienteVista | null;
 }
 
 export interface ReceptionPort {
@@ -889,6 +904,7 @@ export function createHttpReceptionPort(fallback?: ReceptionPort): ReceptionPort
           versionOrden?: number;
           total?: number;
           resumenOrigen?: ResumenOrigenRecepcion;
+          entregaCliente?: EntregaClienteVista | null;
         };
         code?: string;
         detail?: string;
@@ -911,6 +927,7 @@ export function createHttpReceptionPort(fallback?: ReceptionPort): ReceptionPort
           recepciones: body.data,
           totalRecepciones: body.meta?.total ?? body.data.length,
           resumenOrigen: body.meta?.resumenOrigen,
+          entregaCliente: body.meta?.entregaCliente ?? null,
         },
       };
     },

@@ -32,6 +32,8 @@ export interface OrdenListadoItem {
   fechaRequerida: string;
   prioridad: PrioridadOrden;
   estado: EstadoOrden;
+  liberadas?: number;
+  recibidas?: number;
   version: number;
 }
 
@@ -60,6 +62,23 @@ export function estadoOrdenLabel(estado: EstadoOrden): { label: string; tone: To
   }
 }
 
+export function estadoOrdenOperativoLabel(
+  order: Pick<OrdenListadoItem, 'estado' | 'cantidad' | 'liberadas' | 'recibidas'>,
+): { label: string; tone: Tone } {
+  if (order.estado === 'entregada') {
+    return { label: 'Entregada', tone: 'good' };
+  }
+  if (order.estado === 'pendiente_calidad') {
+    if ((order.recibidas ?? 0) >= order.cantidad && order.cantidad > 0) {
+      return { label: 'Recibida · Lista para entrega', tone: 'good' };
+    }
+    if ((order.liberadas ?? 0) >= order.cantidad && order.cantidad > 0) {
+      return { label: 'Calidad liberada · En recepción', tone: 'accent' };
+    }
+  }
+  return estadoOrdenLabel(order.estado);
+}
+
 export function formatIsoDateShort(isoDate: string): string {
   const [y, m, d] = isoDate.split('-');
   if (!y || !m || !d) return isoDate;
@@ -79,6 +98,18 @@ export function toOrdenListadoItem(db: SycloxDatabase, orden: OrdenRecord): Orde
   const comp = db.componentes.find((c) => c.id === orden.componenteId);
   const pedido = db.pedidosAceptados.find((p) => p.id === orden.pedidoId);
 
+  const conformeInspIds = new Set(
+    db.inspecciones
+      .filter((i) => i.ordenId === orden.id && i.resultadoEfectivo === 'conforme')
+      .map((i) => i.id),
+  );
+  const liberadas = (db.liberaciones ?? [])
+    .filter((lib) => lib.ordenId === orden.id && conformeInspIds.has(lib.inspeccionId))
+    .reduce((acc, lib) => acc + lib.cantidad, 0);
+  const recibidas = (db.recepciones ?? [])
+    .filter((rec) => rec.ordenId === orden.id)
+    .reduce((acc, rec) => acc + rec.cantidad, 0);
+
   return {
     id: orden.id,
     numeroOrden: orden.numeroOrden,
@@ -97,6 +128,8 @@ export function toOrdenListadoItem(db: SycloxDatabase, orden: OrdenRecord): Orde
     fechaRequerida: orden.fechaRequerida,
     prioridad: orden.prioridad,
     estado: orden.estado,
+    liberadas,
+    recibidas,
     version: orden.version,
   };
 }

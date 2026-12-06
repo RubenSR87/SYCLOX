@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { operationClock } from '@/modules/produccion/operation-events-service';
-import { requireScopedOrder } from '@/modules/produccion/orders-service';
+import { requireScopedOrder, toOrdenListadoItem } from '@/modules/produccion/orders-service';
 import type { Actor } from '@/server/auth/actor';
 import { canAccessEmpresa, hasPermission, requirePermission } from '@/server/auth/guards';
 import { readState, withTransaction } from '@/server/db/storage';
-import type { InspeccionRecord, OrdenRecord, SycloxDatabase } from '@/server/db/types';
+import type { EntregaRecord, InspeccionRecord, OrdenRecord, SycloxDatabase } from '@/server/db/types';
 import {
   cleanupFiles, linkExistingFileToResource, persistConfirmedFileRecord, toArchivoPublico,
   writeUploadedBuffersToDisk, type ValidatedUpload,
@@ -12,7 +12,7 @@ import {
 import { hashPayload, runIdempotentTransaction } from '@/server/http/idempotency';
 import { DomainError } from '@/server/http/problem';
 import { paginateSlice, type PaginationParams } from '@/server/http/response';
-import type { InspeccionVista, LiberacionVista, MedicionInspeccion, RecepcionVista } from './quality-port';
+import type { EntregaClienteVista, InspeccionVista, LiberacionVista, MedicionInspeccion, RecepcionVista } from './quality-port';
 
 function invalid(detail: string): never {
   throw new DomainError({ status: 422, code: 'DATOS_INVALIDOS', detail });
@@ -342,12 +342,15 @@ export async function listarRecepciones(actor: Actor, key: string, pagination: P
 
   const lotes = [...lotesReleased, ...blockedInspectionLots];
   const { items, meta } = paginateSlice(rows, pagination);
+  const entregaCliente = (db.entregas ?? []).find((e) => e.ordenId === order.id) ?? null;
+
   return {
     items,
     meta: {
       ...meta,
       lotes,
       versionOrden: order.version,
+      entregaCliente,
       resumenOrigen: {
         estadoOrden: order.estado,
         completadas: Math.max(0, order.cantidad - order.saldo),
@@ -545,4 +548,113 @@ export async function resumenCalidadPorOrden(
   }
 
   return summary;
+}
+
+function validIsoDate(value: unknown, fallback: string): string {
+  const raw = typeof value === 'string' && value.trim() ? value.trim() : fallback;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    invalid('La fecha de entrega debe tener formato YYYY-MM-DD.');
+  }
+  const parsed = new Date(`${raw}T00:00:00Z`);
+  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== raw) {
+    invalid('Fecha de entrega inválida.');
+  }
+  return raw;
+}
+
+export async function registrarEntregaCliente(
+  actor: Actor,
+  orderKey: string,
+  input: Record<string, unknown>,
+  key: string | null,
+): Promise<{ status: number; data: { entrega: EntregaClienteVista; orden: ReturnType<typeof toOrdenListadoItem> } }> {
+  requirePermission(actor, 'ordenes.entregar');
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const fechaEntrega = validIsoDate(input.fechaEntrega, todayIso);
+  const referencia = text(input.referencia).toUpperCase();
+  const rawIdent =
+    input.identificacion && typeof input.identificacion === 'object' && !Array.isArray(input.identificacion)
+      ? (input.identificacion as Record<string, unknown>)
+      : {};
+  const identTipo =
+    rawIdent.tipo === 'pieza' || rawIdent.tipo === 'lote' || rawIdent.tipo === 'item'
+      ? rawIdent.tipo
+      : 'lote';
+  const identCodigo = text(rawIdent.codigo);
+  if (!referencia || !identCodigo) {
+    invalid('Indica la referencia de entrega/guía y el código de lote o pieza entregado.');
+  }
+
+  const orderId = requireScopedOrder(await readState(), actor, orderKey).id;
+
+  return runIdempotentTransaction({
+    actorId: actor.usuarioId,
+    ambito: actor.ambito,
+    method: 'POST',
+    resourceKey: `/api/v1/ordenes/${orderId}/entregas`,
+    idempotencyKey: key,
+    payloadHash: hashPayload({ fechaEntrega, referencia, tipo: identTipo, codigo: identCodigo }),
+    authorize: (db) => {
+      requireScopedOrder(db, actor, orderId);
+    },
+    execute: (db) => {
+      const order = requireScopedOrder(db, actor, orderId);
+      if (order.estado === 'entregada' || (db.entregas ?? []).some((e) => e.ordenId === order.id)) {
+        conflict('ESTADO_NO_PERMITE', 'La orden ya tiene entrega confirmada al cliente.');
+      }
+
+      const orderInspections = db.inspecciones.filter((i) => i.ordenId === order.id);
+      const conformeIds = new Set(
+        orderInspections.filter((i) => i.resultadoEfectivo === 'conforme').map((i) => i.id),
+      );
+      const validReleaseIds = new Set(
+        (db.liberaciones ?? [])
+          .filter((lib) => lib.ordenId === order.id && conformeIds.has(lib.inspeccionId))
+          .map((lib) => lib.id),
+      );
+      const recibidasAptas = (db.recepciones ?? [])
+        .filter((rec) => rec.ordenId === order.id && validReleaseIds.has(rec.liberacionId))
+        .reduce((acc, rec) => acc + rec.cantidad, 0);
+
+      if (recibidasAptas < order.cantidad) {
+        if (orderInspections.some((i) => i.resultadoEfectivo !== 'conforme')) {
+          conflict(
+            'CALIDAD_BLOQUEA_ENTREGA',
+            'Existe una observación o no conformidad abierta que bloquea la entrega al cliente.',
+          );
+        }
+        conflict(
+          'SALDO_INSUFICIENTE',
+          `Completa primero la recepción interna de todas las unidades (${recibidasAptas}/${order.cantidad} uds.) antes de confirmar la entrega al cliente.`,
+        );
+      }
+
+      const now = new Date().toISOString();
+      const entrega: EntregaRecord = {
+        id: `ent-${randomUUID()}`,
+        pedidoId: order.pedidoId,
+        ordenId: order.id,
+        empresaId: order.empresaId,
+        componenteId: order.componenteId,
+        fechaEntrega,
+        referencia,
+        identificacion: {
+          tipo: identTipo,
+          codigo: identCodigo,
+        },
+      };
+
+      (db.entregas ??= []).push(entrega);
+      order.estado = 'entregada';
+      touchOrder(order, actor, now);
+
+      return {
+        status: 201,
+        data: {
+          entrega,
+          orden: toOrdenListadoItem(db, order),
+        },
+      };
+    },
+  });
 }

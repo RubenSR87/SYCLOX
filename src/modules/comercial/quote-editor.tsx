@@ -442,8 +442,8 @@ export function QuoteEditor({
                       label: 'Origen',
                       value:
                         cotizacion.origen.tipo === 'solicitud'
-                          ? cotizacion.origen.solicitudId
-                          : cotizacion.origen.componenteId,
+                          ? (solicitudOrigen?.codigo ?? cotizacion.origen.solicitudId)
+                          : piecePart,
                     },
                   ]}
                 />

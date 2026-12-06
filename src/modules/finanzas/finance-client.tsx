@@ -44,8 +44,8 @@ export function FinanceClient({
   const [documento, setDocumento] = useState('');
   const [concepto, setConcepto] = useState('');
   const [importe, setImporte] = useState('');
-  const [fecha, setFecha] = useState('2026-10-15');
-  const [vence, setVence] = useState('2026-10-30');
+  const [fecha, setFecha] = useState('2026-12-05');
+  const [vence, setVence] = useState('2026-12-20');
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -213,7 +213,7 @@ export function FinanceClient({
                   <th className="num">Importe</th>
                   <th>Vence</th>
                   <th>Estado</th>
-                  <th aria-label="Detalle" />
+                  <th className="num">Detalle</th>
                 </tr>
               </thead>
               <tbody>

@@ -202,8 +202,14 @@ export function ProgressFormClient({
     setEffectiveMin(result.data.tiempoEfectivoMin);
     setClockEventos((prev) => [...prev, result.data.evento]);
     setNowMs(Date.now());
+    const eventLabelMap: Record<typeof tipo, string> = {
+      inicio: 'Inicio',
+      pausa: 'Pausa',
+      reanudacion: 'Reanudación',
+      finalizacion: 'Finalización',
+    };
     setClockFeedback(
-      `Evento "${tipo}" registrado. Tiempo efectivo acumulado (sin pausas): ${result.data.tiempoEfectivoMin} min.`,
+      `Evento "${eventLabelMap[tipo]}" registrado. Tiempo efectivo acumulado (sin pausas): ${result.data.tiempoEfectivoMin} min.`,
     );
     router.refresh();
   }
@@ -347,7 +353,7 @@ export function ProgressFormClient({
           <div className="panel-heading">
             <h2>
               <Timer size={17} aria-hidden="true" />
-              Cronómetro de operación (HU06)
+              Cronómetro de operación
             </h2>
             <Status tone={clockBadge.tone}>{clockBadge.label}</Status>
           </div>
@@ -434,11 +440,15 @@ export function ProgressFormClient({
                   <>El saldo pendiente ya es <strong>0 uds.</strong> Pulsa <strong>Finalizar</strong> arriba para cerrar esta operación.</>
                 ) : clockState === 'pausada' ? (
                   <>
-                    Cronómetro en pausa ({currentSaldo} ud(s) pendiente(s)). Pulsa <strong>Reanudar</strong> para seguir registrando piezas.
+                    Cronómetro en pausa ({currentSaldo === 1 ? '1 ud. pendiente' : `${currentSaldo} uds. pendientes`}). Pulsa <strong>Reanudar</strong> para seguir registrando piezas.
                   </>
                 ) : (
                   <>
-                    Cronómetro activo. Registra las <strong>{currentSaldo} pieza(s) pendiente(s)</strong> en el panel inferior; al llegar a 0 se habilitará <strong>Finalizar</strong>.
+                    Cronómetro activo. Registra {currentSaldo === 1 ? 'la' : 'las'}{' '}
+                    <strong>
+                      {currentSaldo === 1 ? '1 pieza pendiente' : `${currentSaldo} piezas pendientes`}
+                    </strong>{' '}
+                    en el panel inferior; al llegar a 0 se habilitará <strong>Finalizar</strong>.
                   </>
                 )}
               </p>
@@ -723,7 +733,11 @@ export function ProgressFormClient({
               <Package size={17} aria-hidden="true" />
               Reportar material consumido a Logística (opcional)
             </h2>
-            <Status>{reportesVisible.length} reporte(s)</Status>
+            <Status>
+              {reportesVisible.length === 1
+                ? '1 reporte'
+                : `${reportesVisible.length} reportes`}
+            </Status>
           </div>
           <div className="panel-body stack">
             <p className="small muted">

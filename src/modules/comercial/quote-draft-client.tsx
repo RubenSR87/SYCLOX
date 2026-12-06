@@ -42,7 +42,9 @@ export function QuoteDraftCreateClient({
     matchedSol ? 'solicitud' : 'componente',
   );
   const [solicitudId, setSolicitudId] = useState(matchedSol?.id ?? solicitudes[0]?.id ?? '');
-  const [componenteId, setComponenteId] = useState(matchedPart?.id ?? componentes[0]?.id ?? '');
+  const [componenteId, setComponenteId] = useState(
+    matchedPart?.id ?? (matchedSol ? '' : componentes[0]?.id ?? ''),
+  );
   const [empresaId, setEmpresaId] = useState(
     matchedSol?.empresaId ?? empresas[0]?.id ?? '',
   );
@@ -206,7 +208,13 @@ export function QuoteDraftCreateClient({
                     disabled={isLockedToRequest}
                     onChange={(e) => {
                       if (isLockedToRequest) return;
-                      setOrigenTipo(e.target.value as 'solicitud' | 'componente');
+                      const nextTipo = e.target.value as 'solicitud' | 'componente';
+                      setOrigenTipo(nextTipo);
+                      if (nextTipo === 'solicitud' && !matchedPart) {
+                        setComponenteId('');
+                      } else if (nextTipo === 'componente' && !componenteId) {
+                        setComponenteId(componentes[0]?.id ?? '');
+                      }
                     }}
                   >
                     <option value="componente">Componente del catálogo</option>

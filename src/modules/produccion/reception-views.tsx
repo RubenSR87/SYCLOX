@@ -29,7 +29,7 @@ export async function ReceptionView({ order, actor }: { order: OrdenListadoItem;
   return (
     <>
       <PageHeading
-        title="Recepción interna por lote (HU17)"
+        title="Recepción interna por lote"
         eyebrow={order.numeroOrden}
         description={`${order.componenteNombre} · ${order.empresaNombre}`}
       >

@@ -10,6 +10,7 @@ import {
   ArrowLeft,
   CalendarDays,
   ClipboardList,
+  Download,
   Factory,
   ListChecks,
   Plus,
@@ -242,7 +243,7 @@ export function PlantView({
     <>
       <PageHeading
         title={permisos.includes('produccion.supervision.leer') ? 'Supervisión de planta' : 'Trabajo asignado en planta'}
-        description={`${actorNombre} · ${asignaciones.length} operaciones visibles`}
+        description={`${actorNombre} · ${asignaciones.length === 1 ? '1 operación visible' : `${asignaciones.length} operaciones visibles`}`}
       >
         {canOpenInternalPage('/produccion', permisos) && (
           <ButtonLink href="/produccion" icon={ClipboardList}>
@@ -373,15 +374,31 @@ export function PlantView({
           </div>
 
           <Panel title="Referencias de trabajo" icon={Ruler}>
-            {main.preparacionId ? (
-              <RowLink href={`/api/v1/produccion/preparaciones?documento=${encodeURIComponent(main.preparacionId)}&operacion=${encodeURIComponent(main.operacionId)}`}
-                label="Descargar revisión aprobada para esta operación" />
-            ) : main.planoArchivoId ? (
-              <RowLink
-                href={`/api/v1/archivos/${encodeURIComponent(main.planoArchivoId)}?operacionId=${encodeURIComponent(main.operacionId)}`}
-                label="Descargar plano vigente"
-              />
-            ) : <p>No hay un plano disponible para esta asignación.</p>}
+            <div className="panel-body">
+              {main.preparacionId ? (
+                <a
+                  className="button button--secondary"
+                  href={`/api/v1/produccion/preparaciones?documento=${encodeURIComponent(main.preparacionId)}&operacion=${encodeURIComponent(main.operacionId)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <Download size={16} aria-hidden="true" />
+                  Descargar revisión aprobada (PDF)
+                </a>
+              ) : main.planoArchivoId ? (
+                <a
+                  className="button button--secondary"
+                  href={`/api/v1/archivos/${encodeURIComponent(main.planoArchivoId)}?operacionId=${encodeURIComponent(main.operacionId)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <Download size={16} aria-hidden="true" />
+                  Descargar plano vigente (PDF)
+                </a>
+              ) : (
+                <p className="muted small">No hay un plano disponible para esta asignación.</p>
+              )}
+            </div>
           </Panel>
         </div>
       )}

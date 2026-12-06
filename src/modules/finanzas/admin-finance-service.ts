@@ -431,8 +431,8 @@ function projectAttendanceRows(db: SycloxDatabase, periodo: string): JornadaAsis
 
       // Trabajador inactivo solo aparece si tiene registros o actividad histórica en ese periodo
       if (!worker.activo && !hasHistory) continue;
-      // Para fechas creadas manualmente fuera de los días semilla, mostrar solo trabajadores con actividad ese día
-      if (!seedDates.includes(fecha) && dayPunches.length === 0 && dayReviews.length === 0) continue;
+      // Mostrar solo trabajadores que tienen marcaciones, revisiones o actividad real ese día
+      if (dayPunches.length === 0 && dayReviews.length === 0) continue;
 
       const entries = dayPunches.filter((m) => m.tipo === 'entrada');
       const exits = dayPunches.filter((m) => m.tipo === 'salida');

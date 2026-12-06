@@ -295,7 +295,7 @@ export async function listarRecepciones(actor: Actor, key: string, pagination: P
   const orderReleases = (db.liberaciones ?? []).filter((row) => row.ordenId === order.id);
   const userName = (id: string) => db.usuarios.find((u) => u.id === id)?.nombre ?? id;
 
-  const lotes = orderReleases.map((row) => {
+  const lotesReleased = orderReleases.map((row) => {
     const inspection = db.inspecciones.find((item) => item.id === row.inspeccionId)!;
     const recibidas = sum(rows.filter((item) => item.liberacionId === row.id));
     const bloqueado = inspection.resultadoEfectivo !== 'conforme';
@@ -315,6 +315,32 @@ export async function listarRecepciones(actor: Actor, key: string, pagination: P
       inspeccionFecha: inspection.fecha,
     };
   });
+
+  const releasedInspIds = new Set(orderReleases.map((row) => row.inspeccionId));
+  const blockedInspectionLots = orderInspections
+    .filter(
+      (insp) =>
+        Boolean(insp.loteCodigo) &&
+        !releasedInspIds.has(insp.id) &&
+        insp.resultadoEfectivo !== 'conforme',
+    )
+    .map((insp) => ({
+      liberacionId: `bloqueado-${insp.id}`,
+      inspeccionId: insp.id,
+      loteCodigo: insp.loteCodigo!,
+      resultadoEfectivo: insp.resultadoEfectivo,
+      inspeccionadas: insp.cantidadInspeccionada ?? 0,
+      liberadas: 0,
+      recibidas: 0,
+      disponibles: 0,
+      bloqueado: true,
+      liberadoPorNombre: 'Bloqueado por Calidad',
+      liberadoEn: insp.fecha,
+      inspeccionadoPorNombre: userName(insp.responsableId),
+      inspeccionFecha: insp.fecha,
+    }));
+
+  const lotes = [...lotesReleased, ...blockedInspectionLots];
   const { items, meta } = paginateSlice(rows, pagination);
   return {
     items,

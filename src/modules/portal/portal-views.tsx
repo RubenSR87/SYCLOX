@@ -138,7 +138,10 @@ export function PortalSolicitudesList({
               return (
                 <li key={record.id}>
                   <div className="record-copy">
-                    <strong className="code">{record.codigo}</strong>
+                    <strong className="code">
+                      {record.codigo}
+                      {record.referencia ? ` · ${record.referencia}` : ''}
+                    </strong>
                     <p>
                       {record.descripcion} · {record.cantidad} uds.
                     </p>
@@ -483,7 +486,7 @@ export function PortalPedidoDetail({ record }: { record: PedidoPublicoDetalle })
   );
 }
 
-export function PortalRequestForm() {
+export function PortalRequestForm({ defaultEmail }: { defaultEmail?: string } = {}) {
   return (
     <>
       <PageHeading
@@ -503,7 +506,7 @@ export function PortalRequestForm() {
       />
       <Panel title="Información del requerimiento" icon={FileText}>
         <div className="panel-body">
-          <PortalRequestFormClient />
+          <PortalRequestFormClient defaultEmail={defaultEmail} />
         </div>
       </Panel>
     </>

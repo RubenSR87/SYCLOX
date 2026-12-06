@@ -853,6 +853,20 @@ async function runBrowserRouteChecks() {
       403,
     );
 
+    // Posventa del portal cliente: Empresa A no debe ver reportes ni pedidos de Empresa B (PED-0127 / REP-0112)
+    const portalRepListRes = await clientUser.fetch('/portal/reportes');
+    assert.equal(portalRepListRes.status, 200);
+    const portalRepListHtml = await portalRepListRes.text();
+    assert.ok(!portalRepListHtml.includes('PED-0127'));
+    assert.ok(!portalRepListHtml.includes('REP-0112'));
+
+    const portalRepNewRes = await clientUser.fetch('/portal/reportes/nuevo');
+    assert.equal(portalRepNewRes.status, 200);
+    const portalRepNewHtml = await portalRepNewRes.text();
+    assert.ok(!portalRepNewHtml.includes('PED-0127'));
+
+    assert.equal((await clientUser.fetch('/portal/reportes/REP-0112')).status, 404);
+
     // E2E Completo: Cotizar -> Enviar a revisión -> Aprobar -> Publicar -> Cliente Acepta -> PCP (Karen) sin botón 403 emite orden -> Recepción muestra origen
     const createCotRes = await admin.json('/api/v1/cotizaciones', {
       method: 'POST',

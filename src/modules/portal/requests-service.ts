@@ -27,6 +27,7 @@ export type EstadoSolicitud = 'recibida' | 'en_atencion' | 'oferta_publicada';
 export interface SolicitudResumen {
   id: string;
   codigo: string;
+  referencia?: string | null;
   descripcion: string;
   cantidad: number;
   estado: EstadoSolicitud;
@@ -316,6 +317,7 @@ export async function listarSolicitudesPortal(
     .map<SolicitudResumen>((s) => ({
       id: s.id,
       codigo: s.codigo,
+      referencia: s.referencia,
       descripcion: s.descripcion,
       cantidad: s.cantidad,
       estado: deriveSolicitudEstado(db, s.id),
@@ -388,6 +390,7 @@ export async function listarSolicitudesComercial(
       return {
         id: s.id,
         codigo: s.codigo,
+        referencia: s.referencia,
         descripcion: s.descripcion,
         cantidad: s.cantidad,
         estado: deriveSolicitudEstado(db, s.id),

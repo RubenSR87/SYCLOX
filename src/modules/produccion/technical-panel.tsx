@@ -245,7 +245,7 @@ export function TechnicalPanel({
                       {item.historial.map((entry, index) => (
                         <li key={index}>
                           <strong>{entry.accion}</strong> · {entry.actorNombre} ·{' '}
-                          {new Date(entry.fecha).toLocaleString('es-PE')}
+                          {`${entry.fecha.slice(0, 10)} ${entry.fecha.slice(11, 16)} UTC`}
                         </li>
                       ))}
                     </ol>

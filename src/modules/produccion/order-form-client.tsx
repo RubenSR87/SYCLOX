@@ -101,7 +101,7 @@ export function OrderFormClient({
     idempotencyKeyRef.current = null;
     setCreatedOrderNumero(result.data.numeroOrden);
     setSuccessMessage(
-      `Orden ${result.data.numeroOrden} creada con saldo ${result.data.saldo} uds. (integrada por puerto de ordenes).`,
+      `Orden ${result.data.numeroOrden} creada con saldo ${result.data.saldo} uds. (integrada por puerto de órdenes).`,
     );
     router.refresh();
   }
@@ -159,6 +159,9 @@ export function OrderFormClient({
                     if (nextPed?.items[0]) {
                       setPedidoItemId(nextPed.items[0].id);
                       setCantidad(String(nextPed.items[0].saldoParaOrden));
+                    }
+                    if (nextPed?.fechaAprobada) {
+                      setFechaRequerida(nextPed.fechaAprobada);
                     }
                   }}
                   required

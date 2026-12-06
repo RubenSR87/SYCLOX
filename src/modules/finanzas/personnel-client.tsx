@@ -1,6 +1,6 @@
 'use client';
 
-import { Pencil, Plus, Power, Search, Users } from 'lucide-react';
+import { Pencil, Plus, Power, Save, Search, Users } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { Callout, DataCells, EmptyState, Panel, Status } from '@/ui/primitives';
@@ -291,7 +291,7 @@ export function PersonnelClient({
           <Panel
             title="Directorio administrativo"
             icon={Users}
-            tools={<Status>{items.length} registros</Status>}
+            tools={<Status>{items.length} {items.length === 1 ? 'registro' : 'registros'}</Status>}
           >
             <div className="panel-body">
               {items.length === 0 ? (
@@ -454,7 +454,11 @@ export function PersonnelClient({
 
                 <div className="actions">
                   <button type="submit" className="button button--primary" disabled={busy}>
-                    <Plus size={16} aria-hidden="true" />
+                    {editingItem ? (
+                      <Save size={16} aria-hidden="true" />
+                    ) : (
+                      <Plus size={16} aria-hidden="true" />
+                    )}
                     {busy
                       ? 'Guardando...'
                       : editingItem

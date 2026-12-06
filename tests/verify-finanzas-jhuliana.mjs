@@ -306,6 +306,11 @@ async function runHttpPersistenceFlow() {
     assert.equal(editWorker.body.data.tarifaHoraCentimos, 1600);
     assert.equal(editWorker.body.data.version, 2);
 
+    // Nuevo trabajador en periodo base 2026-12 no debe heredar jornadas fantasma "Incompleto"
+    const cleanDecAsist = await jhuliana.json(`/api/v1/finanzas/asistencia?periodo=2026-12&trabajadorId=${workerId}`);
+    assert.equal(cleanDecAsist.response.status, 200);
+    assert.equal(cleanDecAsist.body.data.rows.length, 0);
+
     // 3. Asistencia: marcaciones manuales + detección incompleta + bloqueo 409 + validación con motivo
     const asistHtml = await (await jhuliana.fetch('/finanzas/asistencia')).text();
     assert.match(asistHtml, /Validar en DEMO/);

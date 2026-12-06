@@ -102,7 +102,9 @@ function renderOrderGroupPanel({
                   <div className="record-actions">
                     {res && res.reportesPendientes > 0 && (
                       <Status tone="warning">
-                        {res.reportesPendientes} reporte(s) desde Planta
+                        {res.reportesPendientes === 1
+                          ? '1 reporte desde Planta'
+                          : `${res.reportesPendientes} reportes desde Planta`}
                       </Status>
                     )}
                     <Status tone={res && res.totalesConsumo.length > 0 ? 'good' : 'neutral'}>

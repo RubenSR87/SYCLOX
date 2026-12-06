@@ -175,7 +175,7 @@ export function OrderView({
             )}
             {canReadReceptions && (
               <li>
-                <strong>Recepción interna (HU17)</strong>
+                <strong>Recepción interna</strong>
                 <RowLink href={url + '/recepcion'} label="Registrar o consultar recepciones" />
               </li>
             )}

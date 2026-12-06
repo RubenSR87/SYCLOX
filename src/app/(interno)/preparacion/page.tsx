@@ -66,7 +66,13 @@ export default async function PreparationPage({
                 )}
                 {items.map((item) => (
                   <option key={item.id} value={item.numeroOrden}>
-                    {item.numeroOrden} · {item.numeroParte} · {item.componenteNombre} ({item.estado.replace('_', ' ')})
+                    {item.numeroOrden} · {item.numeroParte} · {item.componenteNombre} (
+                    {item.estado === 'en_produccion'
+                      ? 'En producción'
+                      : item.estado === 'pendiente_calidad'
+                        ? 'Pendiente de calidad'
+                        : item.estado.replace(/_/g, ' ')}
+                    )
                   </option>
                 ))}
               </select>
@@ -96,7 +102,7 @@ export default async function PreparationPage({
             </EmptyState>
             {items.length > 0 && (
               <div className="actions" style={{ justifyContent: 'center' }}>
-                {items.slice(0, 4).map((item) => (
+                {items.slice(0, 8).map((item) => (
                   <ButtonLink
                     key={item.id}
                     href={`/preparacion?orden=${encodeURIComponent(item.numeroOrden)}`}

@@ -60,7 +60,7 @@ export function MaterialsClient({
   );
   const [unidad, setUnidad] = useState<'kg' | 'm' | 'unidad'>('kg');
   const [cantidad, setCantidad] = useState('1.000');
-  const [fecha, setFecha] = useState('2026-12-04');
+  const [fecha, setFecha] = useState('2026-12-05');
 
   const [adjustId, setAdjustId] = useState<string | null>(null);
   const [adjustQty, setAdjustQty] = useState('');
@@ -292,7 +292,9 @@ export function MaterialsClient({
           icon={ClipboardCheck}
           tools={
             <Status tone={pendientesPlanta.length > 0 ? 'warning' : 'good'}>
-              {pendientesPlanta.length} pendiente(s)
+              {pendientesPlanta.length === 1
+                ? '1 pendiente'
+                : `${pendientesPlanta.length} pendientes`}
             </Status>
           }
         >

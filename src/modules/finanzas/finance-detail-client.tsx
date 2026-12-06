@@ -266,7 +266,7 @@ export function FinanceDetailClient({
                   </td>
                   <td>{h.detalle}</td>
                   <td>{h.actorNombre}</td>
-                  <td>{new Date(h.fecha).toLocaleString('es-PE')}</td>
+                  <td>{`${h.fecha.slice(0, 10)} ${h.fecha.slice(11, 16)} UTC`}</td>
                 </tr>
               ))}
             </tbody>

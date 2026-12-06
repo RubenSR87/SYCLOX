@@ -453,6 +453,27 @@ export function QualityDetailClient({
   );
 }
 
+function orderEstadoLabel(estado?: string): string {
+  switch (estado) {
+    case 'planificada':
+      return 'Planificada';
+    case 'programada':
+      return 'Programada';
+    case 'en_produccion':
+      return 'En producción';
+    case 'pendiente_calidad':
+      return 'Pendiente de calidad';
+    case 'liberada':
+      return 'Liberada';
+    case 'recibida':
+      return 'Recibida';
+    case 'observada':
+      return 'Observada';
+    default:
+      return estado ? estado.replace(/_/g, ' ') : '';
+  }
+}
+
 export function NewInspectionFormClient({
   ordenes,
   initialOrden,
@@ -485,7 +506,7 @@ export function NewInspectionFormClient({
   const selectedOrder = ordenes.find((o) => o.id === ordenId) ?? ordenes[0];
   const [loteCodigo, setLoteCodigo] = useState('LOTE-01');
   const [cantidadInspeccionada, setCantidadInspeccionada] = useState('40');
-  const [fecha, setFecha] = useState('2026-12-04');
+  const [fecha, setFecha] = useState('2026-12-05');
   const [resultado, setResultado] = useState<ResultadoInspeccion>('conforme');
   const [caracteristica, setCaracteristica] = useState('Ø exterior');
   const [valorMedido, setValorMedido] = useState('185.00');
@@ -584,7 +605,7 @@ export function NewInspectionFormClient({
                     {ordenes.map((o) => (
                       <option key={o.id} value={o.id}>
                         {o.numeroOrden} · {o.numeroParte}
-                        {o.estado ? ` (${o.estado})` : ''}
+                        {o.estado ? ` (${orderEstadoLabel(o.estado)})` : ''}
                       </option>
                     ))}
                   </select>

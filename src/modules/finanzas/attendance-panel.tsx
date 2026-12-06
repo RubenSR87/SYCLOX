@@ -86,6 +86,7 @@ export function AttendancePanel({
   const [busy, setBusy] = useState<'load' | 'punch' | 'validate' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [punchFeedback, setPunchFeedback] = useState<string | null>(null);
   const punchIdemRef = useRef<string | null>(null);
   const valIdemRef = useRef<string | null>(null);
 
@@ -133,6 +134,7 @@ export function AttendancePanel({
     setBusy('punch');
     setError(null);
     setFeedback(null);
+    setPunchFeedback(null);
     if (!punchIdemRef.current) punchIdemRef.current = crypto.randomUUID();
 
     try {
@@ -157,7 +159,9 @@ export function AttendancePanel({
       }
       punchIdemRef.current = null;
       setPunchNota('');
-      setFeedback(`Marcación ${punchKind} (${punchDate} ${punchTime}) guardada en DEMO.`);
+      const punchMsg = `Marcación ${punchKind} (${punchDate} ${punchTime}) guardada en DEMO.`;
+      setFeedback(punchMsg);
+      setPunchFeedback(punchMsg);
       const targetPeriod = punchDate.slice(0, 7);
       if (targetPeriod !== periodo) setPeriodo(targetPeriod);
       await reload({ periodo: targetPeriod });
@@ -326,7 +330,7 @@ export function AttendancePanel({
         <div className="stack">
           <Panel
             title={`Marcaciones y jornadas (${data.periodo})`}
-            tools={<Status>{data.rows.length} jornadas</Status>}
+            tools={<Status>{data.rows.length} {data.rows.length === 1 ? 'jornada' : 'jornadas'}</Status>}
           >
             <div className="panel-body">
               {data.rows.length === 0 ? (
@@ -471,6 +475,11 @@ export function AttendancePanel({
                       {busy === 'punch' ? 'Registrando...' : 'Agregar marcación manual'}
                     </button>
                   </div>
+                  {punchFeedback && (
+                    <p className="form-feedback" role="status">
+                      {punchFeedback}
+                    </p>
+                  )}
                 </form>
               </div>
             </Panel>

@@ -30,9 +30,24 @@ function units(value: string) {
   return BigInt(integer + fraction.padEnd(3, '0'));
 }
 
+function normalizeDecimalString(value: unknown): string | null {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? String(value) : null;
+  }
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed.includes('.') && trimmed.split(',').length === 2) {
+    return trimmed.replace(',', '.');
+  }
+  return trimmed;
+}
+
 function quantity(value: unknown, allowZero: boolean) {
-  if (typeof value !== 'string' || !/^\d{1,15}(\.\d{1,3})?$/.test(value.trim())) invalid('Cantidad decimal inválida.');
-  const amount = units(value.trim());
+  const normalized = normalizeDecimalString(value);
+  if (normalized === null || !/^\d{1,15}(\.\d{1,3})?$/.test(normalized)) {
+    invalid('Cantidad decimal inválida.');
+  }
+  const amount = units(normalized);
   if (!allowZero && amount === BigInt(0)) invalid('La cantidad debe ser positiva.');
   return format(amount);
 }
@@ -330,7 +345,7 @@ export async function reportarMaterialDesdePlanta(
   const nota = typeof input.nota === 'string' ? input.nota.trim().slice(0, 200) || null : null;
 
   const ensureOpAllowed = (db: SycloxDatabase) => {
-    const op = db.operaciones.find((row) => row.id === operacionId);
+    const op = (db.operaciones ?? []).find((row) => row.id === operacionId);
     if (!op) {
       throw new DomainError({
         status: 404,
@@ -339,7 +354,11 @@ export async function reportarMaterialDesdePlanta(
       });
     }
     const order = requireScopedOrder(db, actor, op.ordenId);
-    if (op.operarioId !== actor.usuarioId && !hasPermission(actor, 'produccion.supervision.leer')) {
+    const canAct =
+      op.operarioId === actor.usuarioId ||
+      hasPermission(actor, 'produccion.supervision.leer') ||
+      hasPermission(actor, 'produccion.avances.ajustar');
+    if (!canAct) {
       throw new DomainError({
         status: 403,
         code: 'ACCESO_DENEGADO',
@@ -362,11 +381,11 @@ export async function reportarMaterialDesdePlanta(
     execute: (db) => {
       const { op, order } = ensureOpAllowed(db);
       checkOpen(db, order);
-      const material = db.materiales.find((m) => m.id === parsed.materialId);
+      const material = (db.materiales ?? []).find((m) => m.id === parsed.materialId);
       if (!material) invalid('Material no disponible.');
 
       const procesoNombre =
-        db.procesos.find((p) => p.id === op.procesoId)?.nombre ?? op.procesoId;
+        (db.procesos ?? []).find((p) => p.id === op.procesoId)?.nombre ?? op.procesoId;
       const record: ReporteMaterialPlantaRecord = {
         id: `rmat-${randomUUID().slice(0, 8)}`,
         ordenId: order.id,

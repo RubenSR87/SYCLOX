@@ -309,7 +309,7 @@ svg { flex-shrink: 0; }
 .data-cell dd.data-note { margin-top: 5px; font: .77rem/1.4 'Inter Variable', sans-serif; color: var(--muted); }
 .empty-state { padding: 25px; display: grid; justify-items: center; text-align: center; gap: 8px; color: var(--muted); }
 .empty-state strong { color: var(--ink); }
-.empty-state p { max-width: 45ch; }
+.empty-state p, .empty-state-copy { max-width: 45ch; }
 .tabs { display: flex; flex-wrap: wrap; gap: 4px; }
 .tab { display: inline-flex; align-items: center; min-height: 39px; padding: 7px 10px; border-radius: 5px; text-decoration: none; color: #434b54; border: 1px solid transparent; font-size: .79rem; }
 .tab:hover { background: #f0f1f3; }

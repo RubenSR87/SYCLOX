@@ -297,15 +297,17 @@ export function ProgressFormClient({
 
   async function handleReportMaterial(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!operacionId) return;
+    const targetOpId = selectedOp?.id ?? operacionId;
+    if (!targetOpId) return;
     setMatBusy(true);
     setMatError(null);
     setMatFeedback(null);
     if (!matIdemRef.current) matIdemRef.current = crypto.randomUUID();
 
     try {
+      const normalizedQty = matCantidad.trim().replace(/^(\d+),(\d{1,3})$/, '$1.$2');
       const response = await fetch(
-        `/api/v1/operaciones/${encodeURIComponent(operacionId)}/materiales-reportados`,
+        `/api/v1/operaciones/${encodeURIComponent(targetOpId)}/materiales-reportados`,
         {
           method: 'POST',
           headers: {
@@ -315,7 +317,7 @@ export function ProgressFormClient({
           body: JSON.stringify({
             materialId: matId,
             unidad: matUnidad,
-            cantidad: matCantidad,
+            cantidad: normalizedQty,
             nota: matNota.trim() || null,
           }),
         },
@@ -537,6 +539,9 @@ export function ProgressFormClient({
                       onChange={(e) => {
                         const nextId = e.target.value;
                         setOperacionId(nextId);
+                        matIdemRef.current = null;
+                        setMatError(null);
+                        setMatFeedback(null);
                         const found = operaciones.find((o) => o.id === nextId);
                         if (found) setMaquinaId(found.maquinaId);
                       }}

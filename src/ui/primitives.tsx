@@ -96,7 +96,7 @@ export function EmptyState({ title, children }: { title: string; children: React
     <div className="empty-state">
       <Inbox size={24} aria-hidden="true" />
       <strong>{title}</strong>
-      <p>{children}</p>
+      <div className="empty-state-copy">{children}</div>
     </div>
   );
 }

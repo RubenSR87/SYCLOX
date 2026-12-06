@@ -593,6 +593,21 @@ async function runBrowserRouteChecks() {
     assert.equal(matReportRes.response.status, 201);
     const matReportId = matReportRes.body.data.id;
 
+    // Aceptar también formato con coma decimal (es-PE) desde operario en Planta
+    const matCommaRes = await operario.json('/api/v1/operaciones/op-1054-2/materiales-reportados', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
+      body: JSON.stringify({
+        materialId: 'mat-bronce-660',
+        unidad: 'kg',
+        cantidad: '1,25',
+        nota: 'Prueba coma decimal',
+      }),
+    });
+    assert.equal(matCommaRes.response.status, 201);
+    assert.equal(matCommaRes.body.data.cantidad, '1.250');
+    const matCommaReportId = matCommaRes.body.data.id;
+
     const finishAv = await operario.json('/api/v1/operaciones/op-1054-2/avances', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
@@ -652,6 +667,16 @@ async function runBrowserRouteChecks() {
     );
     assert.equal(resolveReportRes.response.status, 201);
     assert.equal(resolveReportRes.body.data.consumo.cantidadEfectiva, '1.800');
+
+    const discardCommaRes = await materiales.json(
+      `/api/v1/materiales/reportes/${matCommaReportId}/resolver`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
+        body: JSON.stringify({ accion: 'descartar', motivo: 'Prueba de coma decimal ya cubierta' }),
+      },
+    );
+    assert.equal(discardCommaRes.response.status, 200);
     const matAdjustRes = await materiales.json(`/api/v1/consumos/${matRes.body.data.id}/ajustes`, {
       method: 'POST',
       headers: {

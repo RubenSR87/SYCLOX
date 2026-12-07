@@ -96,7 +96,7 @@ export function AccessView({
   return (
     <main className="access-layout">
       <div className="access-image">
-        <Image src="/media/stitch/taller-movil.webp" alt="" fill sizes="(max-width: 600px) 100vw, 56vw" preload />
+        <Image src="/media/stitch/inicio-sesion.webp" alt="Torno CNC mecanizando eje industrial en taller HANEX" fill sizes="(max-width: 600px) 100vw, 56vw" preload />
         <div>
           <p className="eyebrow">Plataforma de gestión industrial</p>
           <h2>Del taller al seguimiento en campo</h2>
@@ -104,9 +104,9 @@ export function AccessView({
         </div>
       </div>
       <section className="access-content" aria-label="Acceso HANEX">
-        <Brand href="/acceso" />
+        <Brand href="/acceso" variant="full" />
         <div className="image-banner access-mobile-banner">
-          <Image src="/media/stitch/taller-movil.webp" alt="" fill sizes="100vw" />
+          <Image src="/media/stitch/inicio-sesion.webp" alt="Torno CNC mecanizando eje industrial en taller HANEX" fill sizes="100vw" />
           <div>
             <p className="eyebrow">Plataforma de gestión industrial</p>
             <h2>Terminal de planta</h2>

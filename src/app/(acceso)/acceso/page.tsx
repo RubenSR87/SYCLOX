@@ -28,14 +28,6 @@ export default async function LoginPage({
 
   const demo = process.env.NODE_ENV === 'development' ? {
     named: namedDemoAccounts.map(({ email, name, function: label }) => ({ email, label: `${name} — ${label}` })),
-    technical: [
-      { label: 'Interno completo', email: 'interno.admin@hanex.example' },
-      { label: 'Consulta sin planos', email: 'consulta.sinplanos@hanex.example' },
-      { label: 'Operario de planta', email: 'operario.cnc@hanex.example' },
-      { label: 'Calidad', email: 'demo.calidad@hanex.example' },
-      { label: 'Cliente Minera Sierra Sur', email: 'cliente.a@sierrasur.example' },
-      { label: 'Cliente Cordillera', email: 'cliente.b@cordillera.example' },
-    ],
   } : undefined;
   return <AccessView status={computedStatus} demo={demo} />;
 }

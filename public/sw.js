@@ -1,5 +1,5 @@
-const CACHE_NAME = 'syclox-public-shell-v1';
-const PUBLIC_ASSETS = ['/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
+const CACHE_NAME = 'syclox-public-shell-v2';
+const PUBLIC_ASSETS = ['/manifest.webmanifest', '/favicon.ico', '/icon-32.png', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

@@ -31,6 +31,7 @@ export const namedDemoAccounts: readonly NamedDemoAccount[] = [
   { id: 'usr-demo-hanex-javier', email: 'demo.javier@hanex.example', name: 'Javier Ortega Soto', function: 'Propietario / Dirección General', role: 'propietario', previousRole: 'direccion', allCompanies: true },
   { id: 'usr-demo-hanex-cesia', email: 'demo.cesia@hanex.example', name: 'Cesia', function: 'Comercial y consulta logística', role: 'comercial', extraRoles: ['materiales_consulta'] },
   { id: 'usr-demo-hanex-jhuliana', email: 'demo.jhuliana@hanex.example', name: 'Jhuliana Morales Urbano', function: 'Contabilidad y administración financiera', role: 'administracion' },
+  { id: 'usr-demo-hanex-renzo', email: 'demo.renzo@hanex.example', name: 'Renzo Paredes Quispe', function: 'Control de calidad y metrología', role: 'calidad' },
 ];
 
 export const MIN_DEMO_PASSWORD_LENGTH = 12;

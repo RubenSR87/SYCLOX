@@ -378,7 +378,7 @@ test('HU16 por HTTP con Next.js en producción y datos sintéticos aislados', as
     const run = (file, ...args) => execFileSync(process.execPath, ['scripts/migrate-demo-rbac.mjs', file, ...args], {
       encoding: 'utf8', env: { ...process.env, SYCLOX_DEMO_PASSWORD: namedPassword },
     });
-    assert.match(run(copy), /añadir: 6/);
+    assert.match(run(copy), /añadir: 7/);
     assert.equal(await readFile(copy, 'utf8'), original);
     const first = run(copy, '--apply');
     const backup = first.match(/Respaldo previo: (.+)/)?.[1].trim();
@@ -386,8 +386,8 @@ test('HU16 por HTTP con Next.js en producción y datos sintéticos aislados', as
     assert.equal(await readFile(backup, 'utf8'), original);
     const migrated = JSON.parse(await readFile(copy, 'utf8'));
     const added = migrated.usuarios.slice(snapshot.usuarios.length);
-    assert.equal(added.length, 6);
-    assert.equal(new Set(added.map((user) => user.passwordHash)).size, 6);
+    assert.equal(added.length, 7);
+    assert.equal(new Set(added.map((user) => user.passwordHash)).size, 7);
     assert.deepEqual({ ...migrated, usuarios: migrated.usuarios.slice(0, snapshot.usuarios.length) }, snapshot);
     const migratedBytes = await readFile(copy, 'utf8');
     assert.match(run(copy, '--apply'), /añadir: 0/);
@@ -412,13 +412,14 @@ test('HU16 por HTTP con Next.js en producción y datos sintéticos aislados', as
     run(stateFile, '--apply');
   });
 
-  await t.test('Las seis identidades usan roles existentes y el acceso de producción omite las opciones DEMO', async () => {
+  await t.test('Las identidades nominativas usan roles existentes y el acceso de producción omite las opciones DEMO', async () => {
     const scenarios = [
       ['karen', 'Karen Morales Urbano', 'planeamiento_pcp', '/materiales', '/administracion', '/api/v1/operacion/resumen'],
       ['elsi', 'Elsi Camarena', 'materiales_logistica', '/materiales', '/produccion', '/api/v1/ordenes'],
       ['aldair', 'Aldair', 'preparacion_tecnica', '/produccion/planta', '/produccion', '/api/v1/ordenes'],
       ['cesia', 'Cesia', 'comercial', '/comercial', '/produccion', '/api/v1/ordenes'],
       ['jhuliana', 'Jhuliana Morales Urbano', 'administracion', '/modulos', '/administracion', '/api/v1/ordenes'],
+      ['renzo', 'Renzo Paredes Quispe', 'calidad', '/calidad', '/administracion', '/api/v1/operacion/resumen'],
     ];
     const loginPage = await (await activeServer.request('/acceso')).text();
     for (const [slug, name, profile, allowed, denied, deniedApi] of scenarios) {
@@ -871,9 +872,10 @@ test('El acceso de desarrollo muestra las cuentas nominativas separadas y nunca 
     const html = await response.text();
     for (const label of ['Karen Morales Urbano — Planeamiento / PCP', 'Elsi Camarena — Asistencia administrativa',
       'Aldair — Preparación técnica y mecanizado', 'Javier Ortega Soto — Propietario / Dirección General', 'Cesia — Comercial',
-      'Jhuliana Morales Urbano — Contabilidad y administración financiera', 'Cuentas técnicas de prueba']) {
+      'Jhuliana Morales Urbano — Contabilidad y administración financiera', 'Renzo Paredes Quispe — Control de calidad y metrología']) {
       assert.ok(html.includes(label), label);
     }
+    assert.ok(!html.includes('Cuentas técnicas de prueba'));
     assert.ok(!html.includes(candidate));
     assert.ok(!html.includes(password));
     assert.equal((await login(server, 'demo.karen@hanex.example', candidate)).body.session.usuario.nombre, 'Karen Morales Urbano');

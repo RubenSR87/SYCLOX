@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { ArrowLeft, ClipboardList, FileText, Plus, Truck, Wrench } from 'lucide-react';
+import { buildPortalClientFlowNav, buildPortalClientFlowSteps } from '@/modules/flujo/workflow-config';
 import type { CotizacionPublica } from '@/server/db/types';
+import { FlowStepper } from '@/ui/flow-stepper';
 import {
   ButtonLink,
   DataCells,
@@ -11,8 +13,13 @@ import {
   Status,
   type Tone,
 } from '@/ui/primitives';
-import type { PedidoPublicoDetalle, PedidoPublicoResumen } from './portal-service';
+import type {
+  AceptacionCotizacionPortal,
+  PedidoPublicoDetalle,
+  PedidoPublicoResumen,
+} from './portal-service';
 import type { SolicitudPublicaDetalle, SolicitudResumen } from './requests-service';
+import { PortalAcceptQuoteClient } from './portal-accept-quote-client';
 import { PortalRequestFormClient } from './portal-request-form-client';
 
 function formatMoney(importe: string, moneda: string): string {
@@ -58,6 +65,7 @@ export function PortalHome({
   empresaNombre: string;
   totales: { solicitudes: number; cotizaciones: number; pedidos: number };
 }) {
+  const portalSteps = buildPortalClientFlowSteps({ activeStepId: 'inicio', totales });
   return (
     <>
       <PageHeading title="Portal cliente" description={empresaNombre}>
@@ -65,6 +73,12 @@ export function PortalHome({
           Nueva solicitud
         </ButtonLink>
       </PageHeading>
+      <FlowStepper
+        eyebrow="Tu flujo con HANEX"
+        title="De la solicitud a la entrega y respaldo PDF"
+        steps={portalSteps}
+        showPrevNext={false}
+      />
       <div className="stack">
         <div className="report-grid">
           <Link href="/portal/solicitudes" className="module-card">
@@ -100,6 +114,7 @@ export function PortalSolicitudesList({
   empresaNombre: string;
   items: SolicitudResumen[];
 }) {
+  const nav = buildPortalClientFlowNav({ activeStepId: 'solicitudes' });
   return (
     <>
       <PageHeading title="Mis solicitudes" description={empresaNombre}>
@@ -107,6 +122,14 @@ export function PortalSolicitudesList({
           Nueva solicitud
         </ButtonLink>
       </PageHeading>
+      <FlowStepper
+        eyebrow="Portal cliente"
+        title="Etapa 1 · Solicitudes"
+        steps={nav.steps}
+        previous={nav.previous}
+        next={nav.next}
+        compact
+      />
       <Panel title="Solicitudes registradas" icon={ClipboardList} tools={<Status>{items.length}</Status>}>
         {items.length ? (
           <ul className="records">
@@ -115,7 +138,10 @@ export function PortalSolicitudesList({
               return (
                 <li key={record.id}>
                   <div className="record-copy">
-                    <strong className="code">{record.codigo}</strong>
+                    <strong className="code">
+                      {record.codigo}
+                      {record.referencia ? ` · ${record.referencia}` : ''}
+                    </strong>
                     <p>
                       {record.descripcion} · {record.cantidad} uds.
                     </p>
@@ -143,6 +169,7 @@ export function PortalSolicitudesList({
 
 export function PortalSolicitudDetail({ record }: { record: SolicitudPublicaDetalle }) {
   const st = requestStatusLabel(record.estado);
+  const nav = buildPortalClientFlowNav({ activeStepId: 'solicitudes' });
   return (
     <>
       <PageHeading title={record.codigo} eyebrow="Solicitud de cotización" description={record.descripcion}>
@@ -150,6 +177,14 @@ export function PortalSolicitudDetail({ record }: { record: SolicitudPublicaDeta
           Mis solicitudes
         </ButtonLink>
       </PageHeading>
+      <FlowStepper
+        eyebrow="Portal cliente"
+        title="Etapa 1 · Detalle de solicitud"
+        steps={nav.steps}
+        previous={nav.previous}
+        next={nav.next}
+        compact
+      />
       <div className="stack">
         <Panel
           title="Resumen para el cliente"
@@ -197,36 +232,52 @@ export function PortalSolicitudDetail({ record }: { record: SolicitudPublicaDeta
 export function PortalCotizacionesList({
   empresaNombre,
   items,
+  aceptaciones = {},
 }: {
   empresaNombre: string;
   items: CotizacionPublica[];
+  aceptaciones?: Record<string, AceptacionCotizacionPortal>;
 }) {
+  const nav = buildPortalClientFlowNav({ activeStepId: 'cotizaciones' });
   return (
     <>
       <PageHeading title="Cotizaciones publicadas" description={empresaNombre} />
+      <FlowStepper
+        eyebrow="Portal cliente"
+        title="Etapa 2 · Ofertas, aceptación y comprobante PDF"
+        steps={nav.steps}
+        previous={nav.previous}
+        next={nav.next}
+        compact
+      />
       <Panel title="Propuestas vigentes" icon={FileText} tools={<Status>{items.length}</Status>}>
         {items.length ? (
           <ul className="records">
-            {items.map((record) => (
-              <li key={record.id}>
-                <div className="record-copy">
-                  <strong className="code">
-                    {record.codigo} · Versión {record.versionPublicada}
-                  </strong>
-                  <p>
-                    {formatMoney(record.importeTotal, record.moneda)} · Fecha aprobada:{' '}
-                    {formatDate(record.fechaAprobada)}
-                  </p>
-                </div>
-                <div className="record-actions">
-                  <Status tone="good">Publicada</Status>
-                  <RowLink
-                    href={'/portal/cotizaciones/' + record.id}
-                    label={'Ver ' + record.codigo}
-                  />
-                </div>
-              </li>
-            ))}
+            {items.map((record) => {
+              const accepted = aceptaciones[record.id];
+              return (
+                <li key={record.id}>
+                  <div className="record-copy">
+                    <strong className="code">
+                      {record.codigo} · Versión {record.versionPublicada}
+                    </strong>
+                    <p>
+                      {formatMoney(record.importeTotal, record.moneda)} · Fecha aprobada:{' '}
+                      {formatDate(record.fechaAprobada)}
+                    </p>
+                  </div>
+                  <div className="record-actions">
+                    <Status tone={accepted ? 'good' : 'accent'}>
+                      {accepted ? `Aceptada · ${accepted.referencia}` : 'Publicada · Lista para aceptar'}
+                    </Status>
+                    <RowLink
+                      href={'/portal/cotizaciones/' + record.id}
+                      label={accepted ? `Ver ${record.codigo}` : `Revisar y aceptar ${record.codigo}`}
+                    />
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         ) : (
           <EmptyState title="Sin cotizaciones publicadas">
@@ -238,7 +289,17 @@ export function PortalCotizacionesList({
   );
 }
 
-export function PortalCotizacionDetail({ record }: { record: CotizacionPublica }) {
+export function PortalCotizacionDetail({
+  record,
+  aceptacion = null,
+}: {
+  record: CotizacionPublica;
+  aceptacion?: AceptacionCotizacionPortal | null;
+}) {
+  const nav = buildPortalClientFlowNav({ activeStepId: 'cotizaciones' });
+  const importeFormateado = formatMoney(record.importeTotal, record.moneda);
+  const fechaAprobadaFormateada = formatDate(record.fechaAprobada);
+
   return (
     <>
       <PageHeading
@@ -247,7 +308,7 @@ export function PortalCotizacionDetail({ record }: { record: CotizacionPublica }
         description="Condiciones comerciales aprobadas y publicadas para tu empresa."
       >
         <a
-          className="button button--primary"
+          className="button button--secondary"
           href={`/api/v1/cotizaciones/${encodeURIComponent(record.id)}/documentos/comprobante?tipo=boleta`}
           target="_blank"
           rel="noreferrer"
@@ -258,22 +319,43 @@ export function PortalCotizacionDetail({ record }: { record: CotizacionPublica }
           Cotizaciones publicadas
         </ButtonLink>
       </PageHeading>
-      <Panel
-        title="Resumen de oferta publicada"
-        icon={FileText}
-        tools={<Status tone="good">Publicada</Status>}
-      >
-        <div className="panel-body">
-          <DataCells
-            items={[
-              { label: 'Código', value: record.codigo },
-              { label: 'Versión publicada', value: `v${record.versionPublicada}` },
-              { label: 'Importe total', value: formatMoney(record.importeTotal, record.moneda) },
-              { label: 'Fecha aprobada', value: formatDate(record.fechaAprobada) },
-            ]}
-          />
-        </div>
-      </Panel>
+      <FlowStepper
+        eyebrow={`Portal cliente · ${record.codigo}`}
+        title="Etapa 2 · Oferta, aceptación y paso a seguimiento"
+        steps={nav.steps}
+        previous={nav.previous}
+        next={nav.next}
+        compact
+      />
+      <div className="stack">
+        <Panel
+          title="Resumen de oferta publicada"
+          icon={FileText}
+          tools={
+            <Status tone={aceptacion ? 'good' : 'accent'}>
+              {aceptacion ? `Aceptada · ${aceptacion.referencia}` : 'Publicada'}
+            </Status>
+          }
+        >
+          <div className="panel-body stack">
+            <DataCells
+              items={[
+                { label: 'Código', value: record.codigo },
+                { label: 'Versión publicada', value: `v${record.versionPublicada}` },
+                { label: 'Importe total', value: importeFormateado },
+                { label: 'Fecha aprobada', value: fechaAprobadaFormateada },
+              ]}
+            />
+            <PortalAcceptQuoteClient
+              cotizacionId={record.id}
+              codigo={record.codigo}
+              importeFormateado={importeFormateado}
+              fechaAprobadaFormateada={fechaAprobadaFormateada}
+              initialAceptacion={aceptacion}
+            />
+          </div>
+        </Panel>
+      </div>
     </>
   );
 }
@@ -285,9 +367,18 @@ export function PortalPedidosList({
   empresaNombre: string;
   items: PedidoPublicoResumen[];
 }) {
+  const nav = buildPortalClientFlowNav({ activeStepId: 'pedidos' });
   return (
     <>
       <PageHeading title="Mis pedidos" description={empresaNombre} />
+      <FlowStepper
+        eyebrow="Portal cliente"
+        title="Etapa 3 · Seguimiento de pedidos"
+        steps={nav.steps}
+        previous={nav.previous}
+        next={nav.next}
+        compact
+      />
       <Panel title="Pedidos aceptados" icon={Truck} tools={<Status>{items.length}</Status>}>
         {items.length ? (
           <ul className="records">
@@ -327,6 +418,7 @@ export function PortalPedidosList({
 
 export function PortalPedidoDetail({ record }: { record: PedidoPublicoDetalle }) {
   const st = orderStatusLabel(record.estado);
+  const nav = buildPortalClientFlowNav({ activeStepId: 'pedidos' });
   return (
     <>
       <PageHeading title={record.referencia} eyebrow="Seguimiento de pedido">
@@ -334,6 +426,14 @@ export function PortalPedidoDetail({ record }: { record: PedidoPublicoDetalle })
           Mis pedidos
         </ButtonLink>
       </PageHeading>
+      <FlowStepper
+        eyebrow="Portal cliente"
+        title="Etapa 3 · Estado del pedido y entregas"
+        steps={nav.steps}
+        previous={nav.previous}
+        next={nav.next}
+        compact
+      />
       <div className="stack">
         <Panel
           title="Estado general"
@@ -386,7 +486,7 @@ export function PortalPedidoDetail({ record }: { record: PedidoPublicoDetalle })
   );
 }
 
-export function PortalRequestForm() {
+export function PortalRequestForm({ defaultEmail }: { defaultEmail?: string } = {}) {
   return (
     <>
       <PageHeading
@@ -397,9 +497,16 @@ export function PortalRequestForm() {
           Mis solicitudes
         </ButtonLink>
       </PageHeading>
+      <FlowStepper
+        eyebrow="Portal cliente"
+        title="Etapa 1 · Asistente de solicitud"
+        steps={buildPortalClientFlowSteps({ activeStepId: 'solicitudes' })}
+        compact
+        showPrevNext={false}
+      />
       <Panel title="Información del requerimiento" icon={FileText}>
         <div className="panel-body">
-          <PortalRequestFormClient />
+          <PortalRequestFormClient defaultEmail={defaultEmail} />
         </div>
       </Panel>
     </>

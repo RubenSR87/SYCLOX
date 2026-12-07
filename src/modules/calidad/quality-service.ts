@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { operationClock } from '@/modules/produccion/operation-events-service';
-import { requireScopedOrder } from '@/modules/produccion/orders-service';
+import { requireScopedOrder, toOrdenListadoItem } from '@/modules/produccion/orders-service';
 import type { Actor } from '@/server/auth/actor';
 import { canAccessEmpresa, hasPermission, requirePermission } from '@/server/auth/guards';
 import { readState, withTransaction } from '@/server/db/storage';
-import type { InspeccionRecord, OrdenRecord, SycloxDatabase } from '@/server/db/types';
+import type { EntregaRecord, InspeccionRecord, OrdenRecord, SycloxDatabase } from '@/server/db/types';
 import {
   cleanupFiles, linkExistingFileToResource, persistConfirmedFileRecord, toArchivoPublico,
   writeUploadedBuffersToDisk, type ValidatedUpload,
@@ -12,7 +12,7 @@ import {
 import { hashPayload, runIdempotentTransaction } from '@/server/http/idempotency';
 import { DomainError } from '@/server/http/problem';
 import { paginateSlice, type PaginationParams } from '@/server/http/response';
-import type { InspeccionVista, LiberacionVista, MedicionInspeccion, RecepcionVista } from './quality-port';
+import type { EntregaClienteVista, InspeccionVista, LiberacionVista, MedicionInspeccion, RecepcionVista } from './quality-port';
 
 function invalid(detail: string): never {
   throw new DomainError({ status: 422, code: 'DATOS_INVALIDOS', detail });
@@ -291,18 +291,173 @@ export async function listarRecepciones(actor: Actor, key: string, pagination: P
   const db = await readState();
   const order = requireScopedOrder(db, actor, key);
   const rows = (db.recepciones ?? []).filter((row) => row.ordenId === order.id);
-  const lotes = (db.liberaciones ?? []).filter((row) => row.ordenId === order.id).map((row) => {
+  const orderInspections = db.inspecciones.filter((item) => item.ordenId === order.id);
+  const orderReleases = (db.liberaciones ?? []).filter((row) => row.ordenId === order.id);
+  const userName = (id: string) => db.usuarios.find((u) => u.id === id)?.nombre ?? id;
+
+  const lotesReleased = orderReleases.map((row) => {
     const inspection = db.inspecciones.find((item) => item.id === row.inspeccionId)!;
     const recibidas = sum(rows.filter((item) => item.liberacionId === row.id));
     const bloqueado = inspection.resultadoEfectivo !== 'conforme';
     return {
-      liberacionId: row.id, inspeccionId: row.inspeccionId, loteCodigo: row.loteCodigo,
-      resultadoEfectivo: inspection.resultadoEfectivo, inspeccionadas: inspection.cantidadInspeccionada ?? 0,
-      liberadas: row.cantidad, recibidas, disponibles: bloqueado ? 0 : row.cantidad - recibidas, bloqueado,
+      liberacionId: row.id,
+      inspeccionId: row.inspeccionId,
+      loteCodigo: row.loteCodigo,
+      resultadoEfectivo: inspection.resultadoEfectivo,
+      inspeccionadas: inspection.cantidadInspeccionada ?? 0,
+      liberadas: row.cantidad,
+      recibidas,
+      disponibles: bloqueado ? 0 : row.cantidad - recibidas,
+      bloqueado,
+      liberadoPorNombre: userName(row.actorId),
+      liberadoEn: row.creadaEn.slice(0, 10),
+      inspeccionadoPorNombre: userName(inspection.responsableId),
+      inspeccionFecha: inspection.fecha,
     };
   });
+
+  const releasedInspIds = new Set(orderReleases.map((row) => row.inspeccionId));
+  const blockedInspectionLots = orderInspections
+    .filter(
+      (insp) =>
+        Boolean(insp.loteCodigo) &&
+        !releasedInspIds.has(insp.id) &&
+        insp.resultadoEfectivo !== 'conforme',
+    )
+    .map((insp) => ({
+      liberacionId: `bloqueado-${insp.id}`,
+      inspeccionId: insp.id,
+      loteCodigo: insp.loteCodigo!,
+      resultadoEfectivo: insp.resultadoEfectivo,
+      inspeccionadas: insp.cantidadInspeccionada ?? 0,
+      liberadas: 0,
+      recibidas: 0,
+      disponibles: 0,
+      bloqueado: true,
+      liberadoPorNombre: 'Bloqueado por Calidad',
+      liberadoEn: insp.fecha,
+      inspeccionadoPorNombre: userName(insp.responsableId),
+      inspeccionFecha: insp.fecha,
+    }));
+
+  const lotes = [...lotesReleased, ...blockedInspectionLots];
   const { items, meta } = paginateSlice(rows, pagination);
-  return { items, meta: { ...meta, lotes, versionOrden: order.version } };
+  const entregaCliente = (db.entregas ?? []).find((e) => e.ordenId === order.id) ?? null;
+
+  return {
+    items,
+    meta: {
+      ...meta,
+      lotes,
+      versionOrden: order.version,
+      entregaCliente,
+      resumenOrigen: {
+        estadoOrden: order.estado,
+        completadas: Math.max(0, order.cantidad - order.saldo),
+        cantidad: order.cantidad,
+        totalInspecciones: orderInspections.length,
+        totalLiberaciones: orderReleases.length,
+      },
+    },
+  };
+}
+
+export interface ResumenRecepcionListaOrden {
+  lotesLiberados: number;
+  unidadesDisponibles: number;
+  unidadesRecibidas: number;
+  totalInspecciones: number;
+  ultimoLiberadorNombre: string | null;
+  lotesDetalle: {
+    loteCodigo: string;
+    resultadoEfectivo: 'conforme' | 'observada' | 'no_conforme';
+    liberadas: number;
+    recibidas: number;
+    disponibles: number;
+  }[];
+  totalOperaciones: number;
+  operacionesCompletadas: number;
+  operacionesResumen: {
+    secuencia: number;
+    procesoNombre: string;
+    estado: 'completada' | 'en_curso' | 'pausada' | 'por_iniciar';
+  }[];
+}
+
+export async function listarResumenRecepcionesPorOrden(
+  actor: Actor,
+  ordenIds: readonly string[],
+): Promise<Record<string, ResumenRecepcionListaOrden>> {
+  requirePermission(actor, 'produccion.recepciones.leer');
+  const db = await readState();
+  const requested = new Set(ordenIds);
+  const summary: Record<string, ResumenRecepcionListaOrden> = {};
+
+  for (const order of db.ordenes) {
+    if (!requested.has(order.id) || !canAccessEmpresa(actor, order.empresaId)) continue;
+    const releasesOrder = (db.liberaciones ?? []).filter((r) => r.ordenId === order.id);
+    const receptionsOrder = (db.recepciones ?? []).filter((r) => r.ordenId === order.id);
+    const inspectionsOrder = db.inspecciones.filter((i) => i.ordenId === order.id);
+
+    let unidadesDisponibles = 0;
+    const lotesDetalle: ResumenRecepcionListaOrden['lotesDetalle'] = [];
+
+    for (const rel of releasesOrder) {
+      const insp = db.inspecciones.find((i) => i.id === rel.inspeccionId);
+      if (!insp) continue;
+      const recibidasRel = sum(receptionsOrder.filter((rec) => rec.liberacionId === rel.id));
+      const disponiblesRel =
+        insp.resultadoEfectivo === 'conforme' ? Math.max(0, rel.cantidad - recibidasRel) : 0;
+      unidadesDisponibles += disponiblesRel;
+      lotesDetalle.push({
+        loteCodigo: rel.loteCodigo,
+        resultadoEfectivo: insp.resultadoEfectivo,
+        liberadas: rel.cantidad,
+        recibidas: recibidasRel,
+        disponibles: disponiblesRel,
+      });
+    }
+
+    const opsOrder = db.operaciones
+      .filter((op) => op.ordenId === order.id)
+      .sort((a, b) => a.secuencia - b.secuencia);
+    const operacionesResumen = opsOrder.map((op) => {
+      const clock = operationClock(db, op.id);
+      const completadas = Math.max(0, op.cantidadObjetivo - op.saldo);
+      let estado: 'completada' | 'en_curso' | 'pausada' | 'por_iniciar' = 'por_iniciar';
+      if (clock.estado === 'finalizada' || (op.saldo === 0 && op.tieneAvances)) {
+        estado = 'completada';
+      } else if (clock.estado === 'pausada') {
+        estado = 'pausada';
+      } else if (clock.estado === 'en_curso' || (completadas > 0 && op.saldo > 0)) {
+        estado = 'en_curso';
+      }
+      return {
+        secuencia: op.secuencia,
+        procesoNombre: db.procesos.find((p) => p.id === op.procesoId)?.nombre ?? op.procesoId,
+        estado,
+      };
+    });
+
+    const lastRelease = releasesOrder[releasesOrder.length - 1];
+    const ultimoLiberadorNombre = lastRelease
+      ? db.usuarios.find((u) => u.id === lastRelease.actorId)?.nombre ?? lastRelease.actorId
+      : null;
+
+    summary[order.id] = {
+      lotesLiberados: releasesOrder.length,
+      unidadesDisponibles,
+      unidadesRecibidas: sum(receptionsOrder),
+      totalInspecciones: inspectionsOrder.length,
+      ultimoLiberadorNombre,
+      lotesDetalle,
+      totalOperaciones: operacionesResumen.length,
+      operacionesCompletadas: operacionesResumen.filter((o) => o.estado === 'completada').length,
+      operacionesResumen,
+    };
+  }
+
+  return summary;
 }
 
 export async function registrarRecepcion(actor: Actor, orderKey: string, input: Record<string, unknown>, key: string) {
@@ -338,6 +493,168 @@ export async function registrarRecepcion(actor: Actor, orderKey: string, input: 
       };
       rows.push(recepcion);
       return { status: 201, data: { recepcion, version: touchOrder(order, actor, recepcion.recibidaEn)! } };
+    },
+  });
+}
+
+export interface ResumenCalidadOrden {
+  totalLotes: number;
+  inspeccionadas: number;
+  liberadas: number;
+  pendientesLiberar: number;
+  bloqueadas: number;
+}
+
+export async function resumenCalidadPorOrden(
+  actor: Actor,
+  ordenIds: readonly string[],
+): Promise<Record<string, ResumenCalidadOrden>> {
+  requirePermission(actor, 'calidad.inspecciones.leer');
+  const db = await readState();
+  const requested = new Set(ordenIds);
+  const summary: Record<string, ResumenCalidadOrden> = {};
+
+  for (const order of db.ordenes) {
+    if (!requested.has(order.id) || !canAccessEmpresa(actor, order.empresaId)) continue;
+    const orderInspections = db.inspecciones.filter((insp) => insp.ordenId === order.id);
+    const orderReleases = db.liberaciones ?? [];
+
+    let inspeccionadas = 0;
+    let liberadas = 0;
+    let pendientesLiberar = 0;
+    let bloqueadas = 0;
+
+    for (const insp of orderInspections) {
+      const qty = insp.cantidadInspeccionada ?? 0;
+      inspeccionadas += qty;
+      const libInsp = sum(orderReleases.filter((rel) => rel.inspeccionId === insp.id));
+      if (insp.resultadoEfectivo === 'conforme') {
+        liberadas += libInsp;
+        if (insp.loteCodigo) {
+          pendientesLiberar += Math.max(0, qty - libInsp);
+        }
+      } else {
+        bloqueadas += qty;
+      }
+    }
+
+    summary[order.id] = {
+      totalLotes: orderInspections.filter((insp) => Boolean(insp.loteCodigo)).length,
+      inspeccionadas,
+      liberadas,
+      pendientesLiberar,
+      bloqueadas,
+    };
+  }
+
+  return summary;
+}
+
+function validIsoDate(value: unknown, fallback: string): string {
+  const raw = typeof value === 'string' && value.trim() ? value.trim() : fallback;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    invalid('La fecha de entrega debe tener formato YYYY-MM-DD.');
+  }
+  const parsed = new Date(`${raw}T00:00:00Z`);
+  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== raw) {
+    invalid('Fecha de entrega inválida.');
+  }
+  return raw;
+}
+
+export async function registrarEntregaCliente(
+  actor: Actor,
+  orderKey: string,
+  input: Record<string, unknown>,
+  key: string | null,
+): Promise<{ status: number; data: { entrega: EntregaClienteVista; orden: ReturnType<typeof toOrdenListadoItem> } }> {
+  requirePermission(actor, 'ordenes.entregar');
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const fechaEntrega = validIsoDate(input.fechaEntrega, todayIso);
+  const referencia = text(input.referencia).toUpperCase();
+  const rawIdent =
+    input.identificacion && typeof input.identificacion === 'object' && !Array.isArray(input.identificacion)
+      ? (input.identificacion as Record<string, unknown>)
+      : {};
+  const identTipo =
+    rawIdent.tipo === 'pieza' || rawIdent.tipo === 'lote' || rawIdent.tipo === 'item'
+      ? rawIdent.tipo
+      : 'lote';
+  const identCodigo = text(rawIdent.codigo);
+  if (!referencia || !identCodigo) {
+    invalid('Indica la referencia de entrega/guía y el código de lote o pieza entregado.');
+  }
+
+  const orderId = requireScopedOrder(await readState(), actor, orderKey).id;
+
+  return runIdempotentTransaction({
+    actorId: actor.usuarioId,
+    ambito: actor.ambito,
+    method: 'POST',
+    resourceKey: `/api/v1/ordenes/${orderId}/entregas`,
+    idempotencyKey: key,
+    payloadHash: hashPayload({ fechaEntrega, referencia, tipo: identTipo, codigo: identCodigo }),
+    authorize: (db) => {
+      requireScopedOrder(db, actor, orderId);
+    },
+    execute: (db) => {
+      const order = requireScopedOrder(db, actor, orderId);
+      if (order.estado === 'entregada' || (db.entregas ?? []).some((e) => e.ordenId === order.id)) {
+        conflict('ESTADO_NO_PERMITE', 'La orden ya tiene entrega confirmada al cliente.');
+      }
+
+      const orderInspections = db.inspecciones.filter((i) => i.ordenId === order.id);
+      const conformeIds = new Set(
+        orderInspections.filter((i) => i.resultadoEfectivo === 'conforme').map((i) => i.id),
+      );
+      const validReleaseIds = new Set(
+        (db.liberaciones ?? [])
+          .filter((lib) => lib.ordenId === order.id && conformeIds.has(lib.inspeccionId))
+          .map((lib) => lib.id),
+      );
+      const recibidasAptas = (db.recepciones ?? [])
+        .filter((rec) => rec.ordenId === order.id && validReleaseIds.has(rec.liberacionId))
+        .reduce((acc, rec) => acc + rec.cantidad, 0);
+
+      if (recibidasAptas < order.cantidad) {
+        if (orderInspections.some((i) => i.resultadoEfectivo !== 'conforme')) {
+          conflict(
+            'CALIDAD_BLOQUEA_ENTREGA',
+            'Existe una observación o no conformidad abierta que bloquea la entrega al cliente.',
+          );
+        }
+        conflict(
+          'SALDO_INSUFICIENTE',
+          `Completa primero la recepción interna de todas las unidades (${recibidasAptas}/${order.cantidad} uds.) antes de confirmar la entrega al cliente.`,
+        );
+      }
+
+      const now = new Date().toISOString();
+      const entrega: EntregaRecord = {
+        id: `ent-${randomUUID()}`,
+        pedidoId: order.pedidoId,
+        ordenId: order.id,
+        empresaId: order.empresaId,
+        componenteId: order.componenteId,
+        fechaEntrega,
+        referencia,
+        identificacion: {
+          tipo: identTipo,
+          codigo: identCodigo,
+        },
+      };
+
+      (db.entregas ??= []).push(entrega);
+      order.estado = 'entregada';
+      touchOrder(order, actor, now);
+
+      return {
+        status: 201,
+        data: {
+          entrega,
+          orden: toOrdenListadoItem(db, order),
+        },
+      };
     },
   });
 }

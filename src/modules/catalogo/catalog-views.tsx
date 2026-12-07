@@ -272,8 +272,10 @@ export function PartView({
   history,
   tab,
   canEdit,
+  canQuote = false,
 }: {
   canEdit: boolean;
+  canQuote?: boolean;
   part: ComponenteDetalle;
   history: AntecedenteComponente[];
   tab?: string;
@@ -315,13 +317,15 @@ export function PartView({
         {canEdit && (<ButtonLink href={url + '/editar'} icon={Ruler}>
           Editar ficha
         </ButtonLink>)}
-        <ButtonLink
-          href={'/comercial/cotizaciones/nueva?parte=' + part.numeroParte}
-          icon={ClipboardList}
-          variant="primary"
-        >
-          Preparar cotización
-        </ButtonLink>
+        {canQuote && (
+          <ButtonLink
+            href={'/comercial/cotizaciones/nueva?parte=' + part.numeroParte}
+            icon={ClipboardList}
+            variant="primary"
+          >
+            Preparar cotización
+          </ButtonLink>
+        )}
       </PageHeading>
       <div className="stack">
         <nav className="tabs" aria-label="Secciones de la ficha">

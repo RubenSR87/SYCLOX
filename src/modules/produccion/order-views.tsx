@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import type { PermisoCodigo } from '@/server/db/types';
+import { buildOperationalStageFlow, buildOrderFlowSteps } from '@/modules/flujo/workflow-config';
+import { FlowStepper } from '@/ui/flow-stepper';
 import {
   ArrowLeft,
   CalendarDays,
@@ -18,7 +20,7 @@ import {
   Status,
 } from '@/ui/primitives';
 import {
-  estadoOrdenLabel,
+  estadoOrdenOperativoLabel,
   formatIsoDateShort,
   type OrdenListadoItem,
   type PedidoAceptadoResumen,
@@ -28,10 +30,16 @@ import { OrderFormClient } from './order-form-client';
 export function OrderForm({
   order,
   pedidos,
+  permisos = [],
 }: {
   order?: OrdenListadoItem;
   pedidos: PedidoAceptadoResumen[];
+  permisos?: readonly PermisoCodigo[];
 }) {
+  const stageFlow = !order && permisos.length > 0
+    ? buildOperationalStageFlow({ activeStageId: 'planeamiento', permisos })
+    : null;
+
   return (
     <>
       <PageHeading
@@ -46,6 +54,16 @@ export function OrderForm({
           Volver
         </ButtonLink>
       </PageHeading>
+      {stageFlow && stageFlow.steps.length > 0 && (
+        <FlowStepper
+          eyebrow="Flujo operativo HANEX"
+          title="Emisión de orden y paso a programación"
+          steps={stageFlow.steps}
+          previous={stageFlow.previous}
+          next={stageFlow.next}
+          compact
+        />
+      )}
       <Panel title="Datos de orden" icon={ClipboardList}>
         <div className="panel-body">
           <OrderFormClient order={order} pedidos={pedidos} />
@@ -67,7 +85,7 @@ export function OrderView({
   permisos?: readonly PermisoCodigo[];
 }) {
   const url = '/produccion/' + order.numeroOrden;
-  const st = estadoOrdenLabel(order.estado);
+  const st = estadoOrdenOperativoLabel(order);
   const percent =
     order.cantidad > 0 ? Math.round((order.completadas / order.cantidad) * 100) : 0;
   const hasPerm = (p: PermisoCodigo) => permisos.includes(p);
@@ -77,6 +95,14 @@ export function OrderView({
   const canReadQuality = hasPerm('calidad.inspecciones.leer');
   const canReadReceptions = hasPerm('produccion.recepciones.leer');
   const canReadMaterials = hasPerm('materiales.consumos.leer');
+  const orderFlow = buildOrderFlowSteps({
+    numeroOrden: order.numeroOrden,
+    estadoOrden: order.estado,
+    activeStepId: 'orden',
+    permisos,
+    calidadLiberada: (order.liberadas ?? 0) >= order.cantidad && order.cantidad > 0,
+    recepcionCompletada: (order.recibidas ?? 0) >= order.cantidad && order.cantidad > 0,
+  });
 
   return (
     <>
@@ -99,6 +125,13 @@ export function OrderView({
           </ButtonLink>
         )}
       </PageHeading>
+      <FlowStepper
+        eyebrow={`Flujo de orden · ${order.numeroOrden}`}
+        title="Secuencia operativa"
+        steps={orderFlow.steps}
+        previous={orderFlow.previous}
+        next={orderFlow.next}
+      />
       <div className="columns">
         <Panel
           title="Ejecución registrada"
@@ -144,7 +177,7 @@ export function OrderView({
             )}
             {canReadReceptions && (
               <li>
-                <strong>Recepción interna (HU17)</strong>
+                <strong>Recepción interna</strong>
                 <RowLink href={url + '/recepcion'} label="Registrar o consultar recepciones" />
               </li>
             )}

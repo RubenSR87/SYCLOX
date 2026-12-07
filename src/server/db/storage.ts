@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createSeedDatabase } from './seed';
@@ -48,6 +49,40 @@ function ensureInitialized(): SycloxDatabase {
   return JSON.parse(raw) as SycloxDatabase;
 }
 
+async function writeJsonFileSafe(dbPath: string, data: SycloxDatabase): Promise<void> {
+  const json = JSON.stringify(data, null, 2);
+  const tmpPath = `${dbPath}.${process.pid}.${randomUUID()}.tmp`;
+  fs.writeFileSync(tmpPath, json, 'utf8');
+
+  try {
+    let renamed = false;
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      try {
+        fs.renameSync(tmpPath, dbPath);
+        renamed = true;
+        break;
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException | undefined)?.code;
+        if (code !== 'EPERM' && code !== 'EBUSY' && code !== 'EACCES') {
+          throw err;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 15));
+      }
+    }
+    if (!renamed) {
+      fs.writeFileSync(dbPath, json, 'utf8');
+    }
+  } finally {
+    if (fs.existsSync(tmpPath)) {
+      try {
+        fs.unlinkSync(tmpPath);
+      } catch {
+        // Ignorar limpieza de archivo temporal bloqueado
+      }
+    }
+  }
+}
+
 export async function readState(): Promise<SycloxDatabase> {
   return ensureInitialized();
 }
@@ -67,10 +102,7 @@ export async function withTransaction<T>(mutator: (db: SycloxDatabase) => T | Pr
     const db = ensureInitialized();
     const draft = structuredClone(db);
     const result = await mutator(draft);
-    const dbPath = getDatabaseFilePath();
-    const tmpPath = `${dbPath}.${process.pid}.${Date.now()}.tmp`;
-    fs.writeFileSync(tmpPath, JSON.stringify(draft, null, 2), 'utf8');
-    fs.renameSync(tmpPath, dbPath);
+    await writeJsonFileSafe(getDatabaseFilePath(), draft);
     return result;
   });
 }
@@ -85,8 +117,7 @@ export async function resetDatabaseForTests(): Promise<SycloxDatabase> {
     fs.mkdirSync(dataDir, { recursive: true });
     fs.mkdirSync(filesDir, { recursive: true });
     const seeded = createSeedDatabase(filesDir);
-    const dbPath = getDatabaseFilePath();
-    fs.writeFileSync(dbPath, JSON.stringify(seeded, null, 2), 'utf8');
+    await writeJsonFileSafe(getDatabaseFilePath(), seeded);
     return seeded;
   });
 }

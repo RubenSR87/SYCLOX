@@ -41,6 +41,7 @@ export default async function ProductionPage({
       items={result.items}
       meta={result.meta}
       canCreate={hasPermission(actor, 'ordenes.crear')}
+      permisos={actor.permisos}
     />
   );
 }

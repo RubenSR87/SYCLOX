@@ -1,9 +1,16 @@
-import type { PermisoCodigo } from '@/server/db/types';
+import type { PermisoCodigo, ReporteMaterialPlantaRecord } from '@/server/db/types';
+import {
+  buildOperationalStageFlow,
+  buildOrderFlowSteps,
+  buildPlantMiniSteps,
+} from '@/modules/flujo/workflow-config';
 import { canOpenInternalPage } from '@/modules/identidad/workspace-access';
+import { FlowStepper } from '@/ui/flow-stepper';
 import {
   ArrowLeft,
   CalendarDays,
   ClipboardList,
+  Download,
   Factory,
   ListChecks,
   Plus,
@@ -23,7 +30,11 @@ import {
 import type { PaginationMeta } from '@/server/http/response';
 import type { OrdenListadoItem } from './orders-service';
 import type { ProgramacionVista } from './schedule-service';
-import type { AsignacionPlantaItem, AvanceVista } from './progress-service';
+import type {
+  AsignacionPlantaItem,
+  AvanceVista,
+  PredecesoraInfo,
+} from './progress-service';
 import { fromOrdenListadoItem, OrderCollection } from './order-collection';
 import { ScheduleFormClient } from './schedule-form-client';
 import { ProgressFormClient } from './progress-form-client';
@@ -36,6 +47,7 @@ export function ProductionView({
   items,
   meta,
   canCreate,
+  permisos = [],
 }: {
   estado: string;
   prioridad: string;
@@ -44,9 +56,13 @@ export function ProductionView({
   items: OrdenListadoItem[];
   meta: PaginationMeta;
   canCreate: boolean;
+  permisos?: readonly PermisoCodigo[];
 }) {
   const entries = items.map(fromOrdenListadoItem);
   const totalPages = Math.max(1, Math.ceil(meta.total / meta.limite));
+  const flow = permisos.length
+    ? buildOperationalStageFlow({ activeStageId: 'planeamiento', permisos })
+    : { steps: [], previous: null, next: null };
 
   function buildPageHref(nextPage: number) {
     const params = new URLSearchParams();
@@ -65,13 +81,25 @@ export function ProductionView({
         title="Órdenes de fabricación"
         description="Consulta prioridades, etapas y saldo de las órdenes."
       >
-        <ButtonLink href="/produccion/planta" icon={Factory}>
-          Trabajo en planta
-        </ButtonLink>
+        {canOpenInternalPage('/produccion/planta', permisos) && (
+          <ButtonLink href="/produccion/planta" icon={Factory}>
+            Trabajo en planta
+          </ButtonLink>
+        )}
         {canCreate && <ButtonLink href="/produccion/nueva-orden" icon={Plus} variant="primary">
           Nueva orden
         </ButtonLink>}
       </PageHeading>
+      {flow.steps.length > 0 && (
+        <FlowStepper
+          eyebrow="Flujo operativo HANEX"
+          title="Planeamiento PCP en la secuencia"
+          steps={flow.steps}
+          previous={flow.previous}
+          next={flow.next}
+          compact
+        />
+      )}
       <div className="stack">
         <Panel title="Filtros de órdenes" icon={ListChecks}>
           <div className="panel-body">
@@ -83,7 +111,7 @@ export function ProductionView({
                   <option value="pendiente">Pendiente</option>
                   <option value="programada">Programada</option>
                   <option value="en_produccion">En producción</option>
-                  <option value="pendiente_calidad">Pendiente calidad</option>
+                  <option value="pendiente_calidad">Calidad / Recepción</option>
                   <option value="entregada">Entregada</option>
                 </select>
               </div>
@@ -143,11 +171,19 @@ export function ScheduleView({
   programacion,
   canConfirmConflict,
   canSchedule,
+  permisos = [],
 }: {
   programacion: ProgramacionVista;
   canConfirmConflict: boolean;
   canSchedule: boolean;
+  permisos?: readonly PermisoCodigo[];
 }) {
+  const orderFlow = buildOrderFlowSteps({
+    numeroOrden: programacion.numeroOrden,
+    activeStepId: 'programacion',
+    permisos,
+  });
+
   return (
     <>
       <PageHeading
@@ -159,6 +195,13 @@ export function ScheduleView({
           Volver a la orden
         </ButtonLink>
       </PageHeading>
+      <FlowStepper
+        eyebrow={`Flujo de orden · ${programacion.numeroOrden}`}
+        title="Secuencia operativa"
+        steps={orderFlow.steps}
+        previous={orderFlow.previous}
+        next={orderFlow.next}
+      />
       <Panel
         title="Plan de operaciones"
         icon={CalendarDays}
@@ -190,12 +233,17 @@ export function PlantView({
   const percent = main && main.cantidadObjetivo > 0
     ? Math.round((main.completadas / main.cantidadObjetivo) * 100)
     : 0;
+  const plantSteps = buildPlantMiniSteps({
+    numeroOrden: main?.numeroOrden,
+    operacionId: main?.operacionId,
+    activeStepId: 'asignacion',
+  });
 
   return (
     <>
       <PageHeading
         title={permisos.includes('produccion.supervision.leer') ? 'Supervisión de planta' : 'Trabajo asignado en planta'}
-        description={`${actorNombre} · ${asignaciones.length} operaciones visibles`}
+        description={`${actorNombre} · ${asignaciones.length === 1 ? '1 operación visible' : `${asignaciones.length} operaciones visibles`}`}
       >
         {canOpenInternalPage('/produccion', permisos) && (
           <ButtonLink href="/produccion" icon={ClipboardList}>
@@ -204,12 +252,27 @@ export function PlantView({
         )}
       </PageHeading>
 
+      <FlowStepper
+        eyebrow="Flujo de operario"
+        title="Ejecución en planta"
+        steps={plantSteps}
+        compact
+        showPrevNext={false}
+      />
+
       {!main ? (
         <Panel title="Asignaciones del operario" icon={Factory}>
-          <EmptyState title="Sin operaciones asignadas">
+          <EmptyState title="Sin operaciones asignadas todavía">
             {permisos.includes('produccion.supervision.leer')
               ? 'No hay operaciones activas en las empresas de tu ámbito.'
-              : 'Cuando Planeamiento programe una operación a tu nombre, aparecerá aquí con su máquina, turno y acceso al cronómetro.'}
+              : 'Cuando Planeamiento PCP programe una operación a tu nombre, aparecerá aquí con su máquina, turno y acceso al cronómetro.'}
+            {canOpenInternalPage('/catalogo', permisos) && (
+              <div className="actions" style={{ marginTop: '12px' }}>
+                <ButtonLink href="/catalogo" icon={Ruler} variant="secondary">
+                  Ir a Catálogo y planos
+                </ButtonLink>
+              </div>
+            )}
           </EmptyState>
         </Panel>
       ) : (
@@ -245,6 +308,23 @@ export function PlantView({
                   {main.completadas} / {main.cantidadObjetivo} <small>uds.</small>
                 </strong>
                 <Progress label="Piezas procesadas en la operación" value={percent} />
+                {main.predecesora && main.disponibleParaRegistrar === 0 && main.saldo > 0 ? (
+                  <p className="small muted">
+                    <Status tone="warning">
+                      Esperando Sec. {main.predecesora.secuencia} · {main.predecesora.procesoNombre}
+                    </Status>{' '}
+                    ({main.predecesora.operarioNombre}: {main.predecesora.completadas}/
+                    {main.predecesora.cantidadObjetivo} uds.)
+                  </p>
+                ) : main.saldo === 0 ? (
+                  <p className="small">
+                    <Status tone="good">Operación completada</Status>
+                  </p>
+                ) : (
+                  <p className="small">
+                    <Status tone="accent">Lista para ejecutar · {main.disponibleParaRegistrar} uds. disponibles</Status>
+                  </p>
+                )}
                 <ButtonLink
                   href={
                     '/produccion/' +
@@ -272,6 +352,9 @@ export function PlantView({
                         </strong>
                         <p>
                           {item.operacionNombre} · {item.maquinaNombre} · Prioridad {item.prioridad} · Saldo {item.saldo} uds.
+                          {item.predecesora && item.disponibleParaRegistrar === 0 && item.saldo > 0
+                            ? ` · Esperando Sec. ${item.predecesora.secuencia} (${item.predecesora.completadas}/${item.predecesora.cantidadObjetivo})`
+                            : ''}
                         </p>
                       </div>
                       <RowLink
@@ -291,15 +374,31 @@ export function PlantView({
           </div>
 
           <Panel title="Referencias de trabajo" icon={Ruler}>
-            {main.preparacionId ? (
-              <RowLink href={`/api/v1/produccion/preparaciones?documento=${encodeURIComponent(main.preparacionId)}&operacion=${encodeURIComponent(main.operacionId)}`}
-                label="Descargar revisión aprobada para esta operación" />
-            ) : main.planoArchivoId ? (
-              <RowLink
-                href={`/api/v1/archivos/${encodeURIComponent(main.planoArchivoId)}?operacionId=${encodeURIComponent(main.operacionId)}`}
-                label="Descargar plano vigente"
-              />
-            ) : <p>No hay un plano disponible para esta asignación.</p>}
+            <div className="panel-body">
+              {main.preparacionId ? (
+                <a
+                  className="button button--secondary"
+                  href={`/api/v1/produccion/preparaciones?documento=${encodeURIComponent(main.preparacionId)}&operacion=${encodeURIComponent(main.operacionId)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <Download size={16} aria-hidden="true" />
+                  Descargar revisión aprobada (PDF)
+                </a>
+              ) : main.planoArchivoId ? (
+                <a
+                  className="button button--secondary"
+                  href={`/api/v1/archivos/${encodeURIComponent(main.planoArchivoId)}?operacionId=${encodeURIComponent(main.operacionId)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <Download size={16} aria-hidden="true" />
+                  Descargar plano vigente (PDF)
+                </a>
+              ) : (
+                <p className="muted small">No hay un plano disponible para esta asignación.</p>
+              )}
+            </div>
           </Panel>
         </div>
       )}
@@ -314,10 +413,14 @@ export function ProgressView({
   maquinas,
   canAdjust,
   canReadOrder,
-  canCreateEvents,
-  canCreateProgress,
+  canCreateEvents = true,
+  canCreateProgress = true,
+  permisos = [],
   initialOperacionId,
   actorId,
+  materialBaseId,
+  materiales = [],
+  reportesMaterial = [],
 }: {
   orden: OrdenListadoItem;
   operaciones: {
@@ -329,16 +432,40 @@ export function ProgressView({
     operarioNombre?: string;
     saldo: number;
     cantidadObjetivo: number;
+    disponibleParaRegistrar?: number;
+    predecesora?: PredecesoraInfo | null;
   }[];
   avances: AvanceVista[];
   maquinas: { id: string; nombre: string }[];
   canAdjust: boolean;
   canReadOrder: boolean;
-  canCreateEvents: boolean;
-  canCreateProgress: boolean;
+  canCreateEvents?: boolean;
+  canCreateProgress?: boolean;
+  permisos?: readonly PermisoCodigo[];
   initialOperacionId?: string;
   actorId?: string;
+  materialBaseId?: string | null;
+  materiales?: { id: string; nombre: string }[];
+  reportesMaterial?: ReporteMaterialPlantaRecord[];
 }) {
+  const orderFlow = canReadOrder
+    ? buildOrderFlowSteps({
+        numeroOrden: orden.numeroOrden,
+        estadoOrden: orden.estado,
+        activeStepId: 'avances',
+        permisos,
+        calidadLiberada: (orden.liberadas ?? 0) >= orden.cantidad && orden.cantidad > 0,
+        recepcionCompletada: (orden.recibidas ?? 0) >= orden.cantidad && orden.cantidad > 0,
+      })
+    : null;
+  const plantSteps = !canReadOrder
+    ? buildPlantMiniSteps({
+        numeroOrden: orden.numeroOrden,
+        operacionId: initialOperacionId ?? operaciones[0]?.id,
+        activeStepId: 'ejecucion',
+      })
+    : null;
+
   return (
     <>
       <PageHeading
@@ -352,6 +479,25 @@ export function ProgressView({
           {canReadOrder ? 'Volver a la orden' : 'Volver a Planta'}
         </ButtonLink>
       </PageHeading>
+      {orderFlow ? (
+        <FlowStepper
+          eyebrow={`Flujo de orden · ${orden.numeroOrden}`}
+          title="Secuencia operativa"
+          steps={orderFlow.steps}
+          previous={orderFlow.previous}
+          next={orderFlow.next}
+        />
+      ) : (
+        plantSteps && (
+          <FlowStepper
+            eyebrow={`Planta · ${orden.numeroOrden}`}
+            title="Ejecución asignada"
+            steps={plantSteps}
+            compact
+            showPrevNext={false}
+          />
+        )
+      )}
       <ProgressFormClient
         operaciones={operaciones}
         maquinas={maquinas}
@@ -361,6 +507,9 @@ export function ProgressView({
         canCreateProgress={canCreateProgress}
         initialOperacionId={initialOperacionId}
         actorId={actorId}
+        materialBaseId={materialBaseId}
+        materiales={materiales}
+        reportesMaterial={reportesMaterial}
       />
     </>
   );

@@ -4,6 +4,7 @@ import './globals.css';
 import '../styles/hanex-tokens.css';
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
+import { MotionProvider } from '@/ui/motion-provider';
 import { PwaRegister } from '@/ui/pwa-register';
 
 export const metadata: Metadata = {
@@ -19,8 +20,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="es-PE">
       <body>
-        <PwaRegister />
-        {children}
+        <MotionProvider>
+          <PwaRegister />
+          {children}
+        </MotionProvider>
       </body>
     </html>
   );

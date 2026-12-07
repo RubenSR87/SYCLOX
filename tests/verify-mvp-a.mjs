@@ -409,6 +409,40 @@ async function runPortContractChecks() {
   assert.equal(dFull.data.piezasResumen.liberadas, 40);
   assert.equal(dFull.data.piezasResumen.recibidas, 20);
 
+  // Permisos RBAC: propietario (Javier) global y materiales_logistica (Elsi) con ajuste de consumos
+  const permMod = loadTsModule('src/server/auth/permissions.ts');
+  const ownerPerms = permMod.getPermissionsMapForProfile('propietario');
+  for (const requiredPerm of [
+    'cotizaciones.editar',
+    'cotizaciones.decidir',
+    'cotizaciones.publicar',
+    'comercial.solicitudes.crear',
+    'ordenes.crear',
+    'materiales.consumos.ajustar',
+    'identidad.usuarios.leer',
+    'identidad.roles.administrar',
+    'finanzas.demo.leer',
+    'materiales.importar',
+    'produccion.instrucciones.leer',
+    'produccion.instrucciones.editar',
+    'produccion.instrucciones.vincular',
+  ]) {
+    assert.ok(ownerPerms.includes(requiredPerm), `propietario should include ${requiredPerm}`);
+  }
+  assert.ok(!ownerPerms.includes('finanzas.demo.administrar'), 'propietario es solo supervisión en Finanzas');
+  assert.ok(!ownerPerms.includes('asistencia.demo.revisar'), 'propietario no valida asistencia DEMO');
+  const matPerms = permMod.getPermissionsMapForProfile('materiales_logistica');
+  assert.ok(matPerms.includes('materiales.consumos.ajustar'));
+  assert.ok(matPerms.includes('materiales.importar'));
+  const comPerms = permMod.getPermissionsMapForProfile('comercial');
+  assert.ok(comPerms.includes('cotizaciones.publicar'));
+  const admPerms = permMod.getPermissionsMapForProfile('administracion');
+  assert.ok(admPerms.includes('finanzas.demo.leer'));
+  assert.ok(admPerms.includes('finanzas.demo.administrar'));
+  assert.ok(admPerms.includes('asistencia.demo.revisar'));
+  const qaPerms = permMod.getPermissionsMapForProfile('calidad');
+  assert.ok(qaPerms.includes('calidad.regularizar'), 'calidad debe incluir calidad.regularizar');
+
   console.log('✓ Contratos y adaptadores sintéticos A1-01 a A4-01 verificados');
 }
 
@@ -545,6 +579,35 @@ async function runBrowserRouteChecks() {
     assert.equal(startEv.response.status, 201);
     assert.equal(startEv.body.data.estado, 'en_curso');
 
+    // Opción 2: Operario reporta material consumido en operación activa hacia Materiales
+    const matReportRes = await operario.json('/api/v1/operaciones/op-1054-2/materiales-reportados', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
+      body: JSON.stringify({
+        materialId: 'mat-bronce-660',
+        unidad: 'kg',
+        cantidad: '1.750',
+        nota: 'Barra bronce CNC',
+      }),
+    });
+    assert.equal(matReportRes.response.status, 201);
+    const matReportId = matReportRes.body.data.id;
+
+    // Aceptar también formato con coma decimal (es-PE) desde operario en Planta
+    const matCommaRes = await operario.json('/api/v1/operaciones/op-1054-2/materiales-reportados', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
+      body: JSON.stringify({
+        materialId: 'mat-bronce-660',
+        unidad: 'kg',
+        cantidad: '1,25',
+        nota: 'Prueba coma decimal',
+      }),
+    });
+    assert.equal(matCommaRes.response.status, 201);
+    assert.equal(matCommaRes.body.data.cantidad, '1.250');
+    const matCommaReportId = matCommaRes.body.data.id;
+
     const finishAv = await operario.json('/api/v1/operaciones/op-1054-2/avances', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
@@ -578,6 +641,56 @@ async function runBrowserRouteChecks() {
       }),
     });
     assert.equal(matRes.response.status, 201);
+
+    const materiales = new CookieClient();
+    const matLogin = await materiales.json('/api/auth/sign-in/email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'demo.materiales_logistica@hanex.example',
+        password: demoPassword,
+      }),
+    });
+    assert.equal(matLogin.response.status, 200);
+    const matOpenHtml = await (await materiales.fetch('/materiales/OP-1054')).text();
+    assert.ok(!matOpenHtml.includes('Ver orden'));
+    assert.ok(matOpenHtml.includes('Ajustar'));
+    assert.ok(matOpenHtml.includes('Contexto operativo de la orden'));
+    assert.ok(matOpenHtml.includes('Barra bronce CNC'));
+    const resolveReportRes = await materiales.json(
+      `/api/v1/materiales/reportes/${matReportId}/resolver`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
+        body: JSON.stringify({ accion: 'confirmar', cantidad: '1.800' }),
+      },
+    );
+    assert.equal(resolveReportRes.response.status, 201);
+    assert.equal(resolveReportRes.body.data.consumo.cantidadEfectiva, '1.800');
+
+    const discardCommaRes = await materiales.json(
+      `/api/v1/materiales/reportes/${matCommaReportId}/resolver`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
+        body: JSON.stringify({ accion: 'descartar', motivo: 'Prueba de coma decimal ya cubierta' }),
+      },
+    );
+    assert.equal(discardCommaRes.response.status, 200);
+    const matAdjustRes = await materiales.json(`/api/v1/consumos/${matRes.body.data.id}/ajustes`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Idempotency-Key': randomUUID(),
+      },
+      body: JSON.stringify({
+        cantidad: '0.100',
+        motivo: 'Ajuste de verificación materiales_logistica',
+        versionEsperada: matRes.body.data.version,
+      }),
+    });
+    assert.ok(matAdjustRes.response.ok, `Expected ok adjusting consumo, got ${matAdjustRes.response.status}`);
+    assert.equal(matAdjustRes.body.data.consumo.cantidadEfectiva, '0.100');
 
     const newInspHtml = await (await admin.fetch('/calidad/inspecciones/nueva?orden=OP-1054')).text();
     assert.ok(newInspHtml.includes('OP-1054'));
@@ -616,15 +729,57 @@ async function runBrowserRouteChecks() {
     assert.equal(certDownload.status, 200);
     assert.equal(certDownload.headers.get('cache-control'), 'private, no-store');
 
-    const libRes = await admin.json(
+    // Calidad (con calidad.regularizar) puede revertir conforme -> observada y volver a conforme antes de recepción
+    const revertReg = await quality.json(
+      `/api/v1/calidad/inspecciones/${inspRes.body.data.id}/regularizaciones`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
+        body: JSON.stringify({
+          resultado: 'observada',
+          motivo: 'Revisión de prueba antes de liberar',
+          versionEsperada: certBody.data.version,
+        }),
+      },
+    );
+    assert.equal(revertReg.response.status, 201);
+    assert.equal(revertReg.body.data.inspeccion.resultadoEfectivo, 'observada');
+
+    const backToConforme = await quality.json(
+      `/api/v1/calidad/inspecciones/${inspRes.body.data.id}/regularizaciones`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
+        body: JSON.stringify({
+          resultado: 'conforme',
+          motivo: 'Confirmado conforme tras segunda medición',
+          versionEsperada: revertReg.body.data.inspeccion.version,
+        }),
+      },
+    );
+    assert.equal(backToConforme.response.status, 201);
+
+    const libRes = await quality.json(
       `/api/v1/calidad/inspecciones/${inspRes.body.data.id}/liberaciones`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
-        body: JSON.stringify({ cantidad: 50, versionEsperada: certBody.data.version }),
+        body: JSON.stringify({
+          cantidad: 50,
+          versionEsperada: backToConforme.body.data.inspeccion.version,
+        }),
       },
     );
     assert.equal(libRes.response.status, 201);
+
+    // Tras liberar el 100% de OP-1054, /calidad y /calidad/OP-1054 deben reflejar estado verde liberado (no pendiente_calidad crudo)
+    const calListAfterRelease = await (await quality.fetch('/calidad')).text();
+    assert.ok(calListAfterRelease.includes('Calidad liberada · Lista para Recepción'));
+    assert.ok(!calListAfterRelease.includes('>pendiente_calidad<'));
+
+    const calDetailAfterRelease = await (await quality.fetch('/calidad/OP-1054')).text();
+    assert.ok(calDetailAfterRelease.includes('Calidad liberada al 100%'));
+    assert.ok(calDetailAfterRelease.includes('Lote liberado (50/50 uds.)'));
 
     const recMeta = await admin.json('/api/v1/ordenes/ord-1054/recepciones');
     const recRes = await admin.json('/api/v1/ordenes/ord-1054/recepciones', {
@@ -639,11 +794,33 @@ async function runBrowserRouteChecks() {
     });
     assert.equal(recRes.response.status, 201);
 
+    // En Planeamiento (/produccion), OP-1054 ya debe reflejar "Recibida · Lista para entrega" en verde
+    const prodListAfterRec = await (await admin.fetch('/produccion')).text();
+    assert.ok(prodListAfterRec.includes('Recibida · Lista para entrega'));
+
+    // En Recepciones (/produccion/recepciones), OP-1054 no debe duplicarse en Pendiente calidad ni mostrar ese badge
+    const recPanelResp = await materiales.fetch('/produccion/recepciones');
+    assert.equal(recPanelResp.status, 200);
+    const recPanelHtml = await recPanelResp.text();
+    const recPanelDomHtml = recPanelHtml.replace(/<script[\s\S]*?<\/script>/g, '');
+    assert.ok(recPanelDomHtml.includes('Recibida · Lista para entrega'));
+    assert.ok(recPanelDomHtml.includes('Lista para confirmar entrega al cliente'));
+    assert.equal(recPanelDomHtml.split('Recepcionar o consultar OP-1054').length - 1, 1);
+    assert.ok(!recPanelDomHtml.includes('>Pendiente calidad<'));
+
     // Fase 7 (#22): /produccion/recorrido soporta selector real OP-1054 y caso sintético
     const recOpHtml = await (await admin.fetch('/produccion/recorrido?orden=OP-1054')).text();
     assert.ok(recOpHtml.includes('OP-1054'));
     assert.ok(recOpHtml.includes('PED-0136'));
     assert.ok(recOpHtml.includes('L-MVP-50'));
+    assert.ok(recOpHtml.includes('Ubicación actual de la hoja viajera'));
+    assert.ok(recOpHtml.includes('Recibida · Lista para entrega'));
+    assert.ok(recOpHtml.includes('Recepción interna completa · Lista para entrega al cliente'));
+    assert.ok(!recOpHtml.includes('>pendiente calidad<'));
+    assert.ok(!recOpHtml.includes('(pendiente_calidad)'));
+    assert.ok(recOpHtml.includes('route-banner'));
+    assert.ok(!recOpHtml.includes('quote-total'));
+    assert.ok(recOpHtml.includes('route-flow'));
 
     const recDemoHtml = await (await admin.fetch('/produccion/recorrido')).text();
     assert.ok(recDemoHtml.includes('PED-DEMO-A1'));
@@ -663,21 +840,34 @@ async function runBrowserRouteChecks() {
     assert.ok(!dirOrderHtml.includes('/editar'));
     assert.ok(!dirOrderHtml.includes('/calidad/OP-1054'));
 
-    const materiales = new CookieClient();
-    const matLogin = await materiales.json('/api/auth/sign-in/email', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email: 'demo.materiales_logistica@hanex.example',
-        password: demoPassword,
-      }),
-    });
-    assert.equal(matLogin.response.status, 200);
     const matHtml = await (await materiales.fetch('/materiales/OP-1054')).text();
     assert.ok(!matHtml.includes('Ver orden'));
     const recPageHtml = await (await materiales.fetch('/produccion/OP-1054/recepcion')).text();
     assert.ok(recPageHtml.includes('Guía de Remisión (PDF)'));
     assert.ok(!recPageHtml.includes('Ver calidad'));
+
+    // Flujo Comercial: rol comercial (sin catalogo.leer) puede abrir /comercial/cotizaciones/nueva sin 403
+    const comercialUser = new CookieClient();
+    const comLogin = await comercialUser.json('/api/auth/sign-in/email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'demo.comercial@hanex.example', password: demoPassword }),
+    });
+    assert.equal(comLogin.response.status, 200);
+    assert.equal((await comercialUser.fetch('/comercial')).status, 200);
+    assert.equal((await comercialUser.fetch('/comercial/solicitudes')).status, 200);
+    assert.equal((await comercialUser.fetch('/comercial/cotizaciones/nueva')).status, 200);
+    const solList = await comercialUser.json('/api/v1/comercial/solicitudes');
+    const firstSolCodigo = solList.body?.items?.[0]?.codigo;
+    if (firstSolCodigo) {
+      const lockedQuoteHtml = await (
+        await comercialUser.fetch(`/comercial/cotizaciones/nueva?solicitud=${encodeURIComponent(firstSolCodigo)}`)
+      ).text();
+      assert.ok(
+        lockedQuoteHtml.includes('Tipo fijado automáticamente'),
+        'Al entrar a cotizar desde una solicitud debe fijarse el origen',
+      );
+    }
 
     // PDFs HANEX: Boleta/Cotización y Guía de Remisión + aislamiento por empresa/ámbito
     for (const docPath of [
@@ -715,7 +905,322 @@ async function runBrowserRouteChecks() {
       403,
     );
 
-    console.log('✓ Rutas SSR, aislamiento por URL directa, /modulos, HU19, certificados, PDFs y Fases 5-7 verificados');
+    // Entrega final al cliente (Elsi / Logística con ordenes.entregar) y visibilidad en Portal Cliente
+    const delivRes = await materiales.json('/api/v1/ordenes/ord-1054/entregas', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
+      body: JSON.stringify({
+        fechaEntrega: '2026-12-06',
+        referencia: 'GUIA-MVP-1054',
+        identificacion: { tipo: 'lote', codigo: 'L-MVP-50' },
+      }),
+    });
+    assert.equal(delivRes.response.status, 201);
+    assert.equal(delivRes.body.data.orden.estado, 'entregada');
+
+    const portalDeliveredListHtml = await (await clientUser.fetch('/portal/pedidos')).text();
+    assert.ok(portalDeliveredListHtml.includes('PED-0136'));
+    assert.ok(portalDeliveredListHtml.includes('Entregado'));
+
+    const portalDeliveredDetailHtml = await (
+      await clientUser.fetch('/portal/pedidos/PED-0136')
+    ).text();
+    assert.ok(portalDeliveredDetailHtml.includes('GUIA-MVP-1054'));
+
+    // Posventa del portal cliente: Empresa A no debe ver reportes ni pedidos de Empresa B (PED-0127 / REP-0112)
+    const portalRepListRes = await clientUser.fetch('/portal/reportes');
+    assert.equal(portalRepListRes.status, 200);
+    const portalRepListHtml = await portalRepListRes.text();
+    assert.ok(!portalRepListHtml.includes('PED-0127'));
+    assert.ok(!portalRepListHtml.includes('REP-0112'));
+
+    const portalRepNewRes = await clientUser.fetch('/portal/reportes/nuevo');
+    assert.equal(portalRepNewRes.status, 200);
+    const portalRepNewHtml = await portalRepNewRes.text();
+    assert.ok(!portalRepNewHtml.includes('PED-0127'));
+    assert.ok(!portalRepNewHtml.includes('Simular envío'));
+    assert.ok(portalRepNewHtml.includes('Registrar reporte'));
+
+    assert.equal((await clientUser.fetch('/portal/reportes/REP-0112')).status, 404);
+
+    // Flujo real de reportes Portal Cliente -> Posventa Interno (sin HITL)
+    const portalRepIdem = randomUUID();
+    const portalRepForm = new FormData();
+    portalRepForm.set(
+      'datos',
+      JSON.stringify({
+        pedidoId: 'PED-0136',
+        tipo: 'incidencia',
+        observacion: 'Vibración leve detectada en parada programada',
+        horasUso: 120,
+      }),
+    );
+    portalRepForm.append(
+      'archivos',
+      new File(
+        [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00])],
+        'evidencia-vibracion.png',
+        { type: 'image/png' },
+      ),
+    );
+    const createdPortalRep = await clientUser.json('/api/v1/portal/reportes', {
+      method: 'POST',
+      headers: { 'Idempotency-Key': portalRepIdem },
+      body: portalRepForm,
+    });
+    assert.equal(createdPortalRep.response.status, 201);
+    const repId = createdPortalRep.body.data.id;
+    const repCode = createdPortalRep.body.data.codigo;
+    const repFileId = createdPortalRep.body.data.adjuntos[0]?.id;
+    assert.ok(repCode.startsWith('REP-'));
+    assert.ok(repFileId);
+
+    // Reintento idempotente del reporte cliente
+    const replayPortalRepForm = new FormData();
+    replayPortalRepForm.set(
+      'datos',
+      JSON.stringify({
+        pedidoId: 'PED-0136',
+        tipo: 'incidencia',
+        observacion: 'Vibración leve detectada en parada programada',
+        horasUso: 120,
+      }),
+    );
+    replayPortalRepForm.append(
+      'archivos',
+      new File(
+        [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00])],
+        'evidencia-vibracion.png',
+        { type: 'image/png' },
+      ),
+    );
+    const replayPortalRep = await clientUser.json('/api/v1/portal/reportes', {
+      method: 'POST',
+      headers: { 'Idempotency-Key': portalRepIdem },
+      body: replayPortalRepForm,
+    });
+    assert.equal(replayPortalRep.body.data.id, repId);
+    assert.equal(replayPortalRep.body.data.codigo, repCode);
+
+    // Cliente ve su propio reporte y adjunto
+    const clientReportsAfterHtml = await (await clientUser.fetch('/portal/reportes')).text();
+    assert.ok(clientReportsAfterHtml.includes(repCode));
+    const clientReportDetailHtml = await (
+      await clientUser.fetch(`/portal/reportes/${repCode}`)
+    ).text();
+    assert.ok(clientReportDetailHtml.includes('Vibración leve detectada en parada programada'));
+    assert.equal((await clientUser.fetch(`/api/v1/archivos/${repFileId}`)).status, 200);
+
+    // Javier (propietario / admin) y roles con posventa ven el reporte en /posventa y /posventa/[codigo]
+    const posventaListRes = await admin.fetch('/posventa');
+    assert.equal(posventaListRes.status, 200);
+    const posventaListHtml = await posventaListRes.text();
+    assert.ok(posventaListHtml.includes(repCode));
+    assert.ok(posventaListHtml.includes('Portal cliente'));
+
+    const posventaDetailHtml = await (await admin.fetch(`/posventa/${repCode}`)).text();
+    assert.ok(posventaDetailHtml.includes('Vibración leve detectada en parada programada'));
+    assert.equal((await admin.fetch(`/api/v1/archivos/${repFileId}`)).status, 200);
+
+    // Operario sin permiso posventa recibe 403 en API de posventa
+    assert.equal((await operario.fetch('/api/v1/posventa/reportes')).status, 403);
+
+    // Javier evalúa el reporte y el texto original del cliente permanece intacto
+    const evalRes = await admin.json(`/api/v1/posventa/reportes/${repId}/evaluaciones`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
+      body: JSON.stringify({
+        resultado: 'validado',
+        conclusion: 'Ajuste de tolerancia verificado en lote.',
+        recomendacion: 'Revisar balanceo en próxima parada.',
+        versionEsperada: 1,
+      }),
+    });
+    assert.equal(evalRes.response.status, 201);
+    assert.equal(evalRes.body.data.estadoReporte, 'validado');
+    assert.equal(evalRes.body.data.version, 2);
+
+    const posventaEvaluatedHtml = await (await admin.fetch(`/posventa/${repCode}`)).text();
+    assert.ok(posventaEvaluatedHtml.includes('Vibración leve detectada en parada programada'));
+    assert.ok(posventaEvaluatedHtml.includes('Ajuste de tolerancia verificado en lote.'));
+    assert.ok(posventaEvaluatedHtml.includes('Revisar balanceo en próxima parada.'));
+
+    // E2E Completo: Cotizar -> Enviar a revisión -> Aprobar -> Publicar -> Cliente Acepta -> PCP (Karen) sin botón 403 emite orden -> Recepción muestra origen
+    const createCotRes = await admin.json('/api/v1/cotizaciones', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Idempotency-Key': randomUUID(),
+      },
+      body: JSON.stringify({
+        origen: { tipo: 'solicitud', solicitudId: 'sol-demo-a1' },
+        fechaPropuesta: '2026-12-22',
+        datos: {
+          cantidad: 15,
+          moneda: 'USD',
+          margenPct: '20',
+          costos: [
+            {
+              clase: 'material',
+              concepto: 'Bronce SAE 660',
+              unidad: 'ud',
+              cantidadPorUnidad: '1',
+              costoUnitario: '120.00',
+            },
+          ],
+          supuestos: ['Prueba E2E completa'],
+        },
+      }),
+    });
+    assert.equal(createCotRes.response.status, 201);
+    const e2eCot = createCotRes.body.data.cotizacion;
+    const e2eVer = createCotRes.body.data.version;
+
+    const sendRevRes = await admin.json(
+      `/api/v1/cotizaciones/${e2eCot.id}/versiones/${e2eVer.id}/envios-a-revision`,
+      {
+        method: 'POST',
+        headers: { 'Idempotency-Key': randomUUID() },
+      },
+    );
+    assert.equal(sendRevRes.response.status, 201);
+
+    const decideRes = await admin.json(
+      `/api/v1/cotizaciones/${e2eCot.id}/versiones/${e2eVer.id}/decisiones`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': randomUUID(),
+        },
+        body: JSON.stringify({
+          resultado: 'aprobar',
+          fechaConfirmada: '2026-12-22',
+          motivo: 'Aprobación E2E',
+        }),
+      },
+    );
+    assert.equal(decideRes.response.status, 201);
+    assert.equal(decideRes.body.data.estado, 'aprobada');
+
+    // Flujo comercial guiado Paso 2 -> Paso 3 + publicación directa desde perfil comercial (Cesia)
+    const solListHtml = await (await comercialUser.fetch('/comercial/solicitudes')).text();
+    assert.ok(solListHtml.includes('Selecciona una solicitud'), 'Paso 2 debe bloquear salto sin elegir solicitud');
+    const solDetailHtml = await (await comercialUser.fetch('/comercial/solicitudes/sol-demo-a1')).text();
+    assert.ok(solDetailHtml.includes('/comercial/cotizaciones?solicitud=sol-demo-a1'), 'Resumen de solicitud debe desbloquear Paso 3 filtrado');
+    const quotesFilteredHtml = await (await comercialUser.fetch('/comercial/cotizaciones?solicitud=sol-demo-a1')).text();
+    assert.ok(quotesFilteredHtml.includes(e2eCot.codigo), 'Paso 3 debe mostrar la cotización interna de la solicitud seleccionada');
+    assert.ok(quotesFilteredHtml.includes('Publicar al cliente'), 'Paso 3 debe ofrecer publicación directa cuando está aprobada');
+
+    const publishRes = await comercialUser.json(
+      `/api/v1/cotizaciones/${e2eCot.id}/versiones/${e2eVer.id}/publicaciones`,
+      {
+        method: 'POST',
+        headers: { 'Idempotency-Key': randomUUID() },
+      },
+    );
+    assert.equal(publishRes.response.status, 201);
+
+    const portalPublishedHtml = await (await clientUser.fetch(`/portal/cotizaciones/${e2eCot.id}`)).text();
+    assert.ok(portalPublishedHtml.includes('Aceptar propuesta'));
+    assert.ok(portalPublishedHtml.includes('/portal/pedidos'));
+
+    const acceptPortalRes = await clientUser.json(
+      `/api/v1/portal/cotizaciones/${e2eCot.id}/aceptar`,
+      {
+        method: 'POST',
+        headers: { 'Idempotency-Key': randomUUID() },
+      },
+    );
+    assert.equal(acceptPortalRes.response.status, 201);
+    const e2ePedido = acceptPortalRes.body.data.pedido;
+
+    const portalPedidosHtml = await (await clientUser.fetch('/portal/pedidos')).text();
+    assert.ok(portalPedidosHtml.includes(e2ePedido.referencia));
+
+    const pcpUser = new CookieClient();
+    const pcpLogin = await pcpUser.json('/api/auth/sign-in/email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'demo.planeamiento_pcp@hanex.example', password: demoPassword }),
+    });
+    assert.equal(pcpLogin.response.status, 200);
+    const pcpProdHtml = await (await pcpUser.fetch('/produccion')).text();
+    assert.ok(!pcpProdHtml.includes('/produccion/planta'), 'Karen/PCP no debe ver enlace 403 a planta');
+    const pcpNewOrderHtml = await (await pcpUser.fetch('/produccion/nueva-orden')).text();
+    assert.ok(pcpNewOrderHtml.includes(e2ePedido.referencia), 'Nueva orden debe listar el pedido aceptado por el cliente');
+
+    const pcpPedidosRes = await pcpUser.json(`/api/v1/pedidos-aceptados?q=${encodeURIComponent(e2ePedido.referencia)}`);
+    assert.equal(pcpPedidosRes.response.status, 200);
+    const pedMatch = pcpPedidosRes.body.data.find((p) => p.id === e2ePedido.id);
+    assert.ok(pedMatch && pedMatch.items.length === 1);
+
+    const createOpRes = await pcpUser.json('/api/v1/ordenes', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Idempotency-Key': randomUUID(),
+      },
+      body: JSON.stringify({
+        pedidoId: pedMatch.id,
+        pedidoItemId: pedMatch.items[0].id,
+        componenteId: pedMatch.items[0].componenteId,
+        cantidad: 15,
+        fechaRequerida: '2026-12-22',
+        prioridad: 'alta',
+      }),
+    });
+    assert.equal(createOpRes.response.status, 201);
+    const newOp = createOpRes.body.data;
+
+    const recepcionesIndexHtml = await (await materiales.fetch('/produccion/recepciones')).text();
+    assert.ok(recepcionesIndexHtml.includes('¿De dónde salen los lotes y saldos disponibles?'));
+    assert.ok(recepcionesIndexHtml.includes(newOp.numeroOrden));
+
+    // Flujo Finanzas + Asistencia (Jhuliana / administracion), Preparación Técnica e Importación Materiales
+    const adminFinUser = new CookieClient();
+    const adminFinLogin = await adminFinUser.json('/api/auth/sign-in/email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'demo.administracion@hanex.example', password: demoPassword }),
+    });
+    assert.equal(adminFinLogin.response.status, 200);
+    const finModHtml = await (await adminFinUser.fetch('/modulos')).text();
+    assert.ok(finModHtml.includes('/finanzas/personal'), 'Jhuliana/administracion debe ver Personal en /modulos');
+    assert.ok(finModHtml.includes('/finanzas/asistencia'), 'Jhuliana/administracion debe ver Asistencia en /modulos');
+    assert.ok(finModHtml.includes('/finanzas/pagos-personal'), 'Jhuliana/administracion debe ver Pagos al personal en /modulos');
+    assert.ok(finModHtml.includes('/finanzas'), 'Jhuliana/administracion debe ver Finanzas en /modulos');
+    const finHtml = await (await adminFinUser.fetch('/finanzas')).text();
+    assert.ok(finHtml.includes('Flujo de Administración y Finanzas'));
+    assert.equal((await adminFinUser.fetch('/finanzas/personal')).status, 200);
+    assert.equal((await adminFinUser.fetch('/finanzas/asistencia')).status, 200);
+    assert.equal((await adminFinUser.fetch('/finanzas/pagos-personal')).status, 200);
+
+    const prepUser = new CookieClient();
+    const prepLogin = await prepUser.json('/api/auth/sign-in/email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'demo.preparacion_tecnica@hanex.example', password: demoPassword }),
+    });
+    assert.equal(prepLogin.response.status, 200);
+    const prepHtml = await (await prepUser.fetch('/preparacion')).text();
+    assert.ok(prepHtml.includes('Preparación técnica'));
+    const prepCatHtml = await (await prepUser.fetch('/catalogo/NP-2048')).text();
+    assert.ok(
+      !prepCatHtml.includes('Preparar cotización'),
+      'Preparación técnica no debe ver Preparar cotización en Catálogo',
+    );
+    const adminCatHtml = await (await admin.fetch('/catalogo/NP-2048')).text();
+    assert.ok(
+      adminCatHtml.includes('Preparar cotización'),
+      'Un rol con permiso comercial sí debe ver Preparar cotización en Catálogo',
+    );
+
+    const matListHtml = await (await materiales.fetch('/materiales')).text();
+    assert.ok(matListHtml.includes('/materiales/importaciones'));
+    assert.equal((await materiales.fetch('/materiales/importaciones')).status, 200);
+
+    console.log('✓ Rutas SSR, aislamiento por URL directa, /modulos, HU19, certificados, PDFs, Fases 5-7 y flujo E2E completo verificados');
   } finally {
     server.kill();
     await new Promise((resolve) => {

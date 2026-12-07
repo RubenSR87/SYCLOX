@@ -11,6 +11,7 @@ import { readState } from '@/server/db/storage';
 import type {
   AjusteAvanceRecord,
   AvanceRecord,
+  OperacionRecord,
   OrdenRecord,
   SycloxDatabase,
 } from '@/server/db/types';
@@ -32,6 +33,44 @@ function requireAssignedOperation(db: SycloxDatabase, actor: Actor, id: string) 
   return { operation, order };
 }
 
+export interface PredecesoraInfo {
+  secuencia: number;
+  procesoNombre: string;
+  operarioNombre: string;
+  completadas: number;
+  cantidadObjetivo: number;
+  saldo: number;
+}
+
+function buildPredecessorInfo(
+  db: SycloxDatabase,
+  op: OperacionRecord,
+): { disponibleParaRegistrar: number; predecesora: PredecesoraInfo | null } {
+  const predecessor = db.operaciones
+    .filter((row) => row.ordenId === op.ordenId && row.secuencia < op.secuencia)
+    .sort((a, b) => b.secuencia - a.secuencia)[0];
+
+  if (!predecessor) {
+    return { disponibleParaRegistrar: op.saldo, predecesora: null };
+  }
+
+  const predCompletadas = Math.max(0, predecessor.cantidadObjetivo - predecessor.saldo);
+  const opCompletadas = Math.max(0, op.cantidadObjetivo - op.saldo);
+  const disponibleParaRegistrar = Math.min(op.saldo, Math.max(0, predCompletadas - opCompletadas));
+
+  return {
+    disponibleParaRegistrar,
+    predecesora: {
+      secuencia: predecessor.secuencia,
+      procesoNombre: db.procesos.find((p) => p.id === predecessor.procesoId)?.nombre ?? predecessor.procesoId,
+      operarioNombre: db.usuarios.find((u) => u.id === predecessor.operarioId)?.nombre ?? predecessor.operarioId,
+      completadas: predCompletadas,
+      cantidadObjetivo: predecessor.cantidadObjetivo,
+      saldo: predecessor.saldo,
+    },
+  };
+}
+
 export interface AsignacionPlantaItem {
   operacionId: string;
   ordenId: string;
@@ -50,6 +89,8 @@ export interface AsignacionPlantaItem {
   cantidadObjetivo: number;
   completadas: number;
   saldo: number;
+  disponibleParaRegistrar: number;
+  predecesora: PredecesoraInfo | null;
   toleranciaReferencia: string;
   planoArchivoId?: string;
   preparacionId?: string;
@@ -133,6 +174,7 @@ export async function listarAsignacionesPlanta(
       const preparacionId = op.operarioId === actor.usuarioId && hasPermission(actor, 'catalogo.planos.asignados.leer')
         ? db.instruccionesOperacion?.find((link) => link.operacionId === op.id)?.preparacionId : undefined;
 
+      const predInfo = buildPredecessorInfo(db, op);
       return {
         operacionId: op.id,
         ordenId: orden.id,
@@ -151,6 +193,8 @@ export async function listarAsignacionesPlanta(
         cantidadObjetivo: op.cantidadObjetivo,
         completadas: Math.max(0, op.cantidadObjetivo - op.saldo),
         saldo: op.saldo,
+        disponibleParaRegistrar: predInfo.disponibleParaRegistrar,
+        predecesora: predInfo.predecesora,
         toleranciaReferencia: tolDim ? `${tolDim.valor} ${tolDim.unidad}` : 'Según plano vigente',
         preparacionId,
         planoArchivoId: !preparacionId && archivoId && canReadAssignedPlan(db, actor, archivoId, op.id) ? archivoId : undefined,
@@ -159,6 +203,8 @@ export async function listarAsignacionesPlanta(
     .sort((a, b) => {
       const activeDiff = (b.saldo > 0 ? 1 : 0) - (a.saldo > 0 ? 1 : 0);
       if (activeDiff !== 0) return activeDiff;
+      const readyDiff = (b.disponibleParaRegistrar > 0 ? 1 : 0) - (a.disponibleParaRegistrar > 0 ? 1 : 0);
+      if (readyDiff !== 0) return readyDiff;
       const priorityDiff = (a.prioridad === 'alta' ? 0 : 1) - (b.prioridad === 'alta' ? 0 : 1);
       if (priorityDiff !== 0) return priorityDiff;
       return a.fecha.localeCompare(b.fecha) || a.secuencia - b.secuencia;
@@ -316,15 +362,29 @@ export async function registrarAvance(
         });
       }
 
-      const predecessor = db.operaciones.filter((row) => row.ordenId === orden.id && row.secuencia < op.secuencia)
-        .sort((a, b) => b.secuencia - a.secuencia)[0];
-      if (cantidad > op.saldo || (predecessor &&
-          op.cantidadObjetivo - op.saldo + cantidad > predecessor.cantidadObjetivo - predecessor.saldo)) {
+      if (cantidad > op.saldo) {
         throw new DomainError({
           status: 409,
           code: 'SALDO_INSUFICIENTE',
-          detail: 'La cantidad supera el saldo pendiente de la operación.',
+          detail: `La cantidad (${cantidad}) supera el saldo pendiente de esta operación (${op.saldo} uds.).`,
         });
+      }
+
+      const predecessor = db.operaciones.filter((row) => row.ordenId === orden.id && row.secuencia < op.secuencia)
+        .sort((a, b) => b.secuencia - a.secuencia)[0];
+      if (predecessor) {
+        const predCompletadas = Math.max(0, predecessor.cantidadObjetivo - predecessor.saldo);
+        const opCompletadas = Math.max(0, op.cantidadObjetivo - op.saldo);
+        if (opCompletadas + cantidad > predCompletadas) {
+          const disponibleDesdePredecesora = Math.max(0, predCompletadas - opCompletadas);
+          const predProc = db.procesos.find((p) => p.id === predecessor.procesoId)?.nombre ?? predecessor.procesoId;
+          const predOperario = db.usuarios.find((u) => u.id === predecessor.operarioId)?.nombre ?? predecessor.operarioId;
+          throw new DomainError({
+            status: 409,
+            code: 'SALDO_INSUFICIENTE',
+            detail: `No puedes registrar ${cantidad} ud(s) todavía: la operación anterior (Sec. ${predecessor.secuencia} · ${predProc}, asignada a ${predOperario}) tiene ${predCompletadas} de ${predecessor.cantidadObjetivo} ud(s) procesadas. Piezas disponibles para esta estación: ${disponibleDesdePredecesora}.`,
+          });
+        }
       }
 
       const now = new Date().toISOString();
@@ -557,12 +617,17 @@ export async function obtenerResumenAvancesOrden(actor: Actor, ordenIdOrNumero: 
   const operaciones = db.operaciones
     .filter((op) => op.ordenId === orden.id && (supervises || op.operarioId === actor.usuarioId))
     .sort((a, b) => a.secuencia - b.secuencia)
-    .map((op) => ({
-      ...op,
-      procesoNombre: db.procesos.find((p) => p.id === op.procesoId)?.nombre ?? op.procesoId,
-      maquinaNombre: db.maquinas.find((m) => m.id === op.maquinaId)?.nombre ?? op.maquinaId,
-      operarioNombre: db.usuarios.find((u) => u.id === op.operarioId)?.nombre ?? op.operarioId,
-    }));
+    .map((op) => {
+      const predInfo = buildPredecessorInfo(db, op);
+      return {
+        ...op,
+        procesoNombre: db.procesos.find((p) => p.id === op.procesoId)?.nombre ?? op.procesoId,
+        maquinaNombre: db.maquinas.find((m) => m.id === op.maquinaId)?.nombre ?? op.maquinaId,
+        operarioNombre: db.usuarios.find((u) => u.id === op.operarioId)?.nombre ?? op.operarioId,
+        disponibleParaRegistrar: predInfo.disponibleParaRegistrar,
+        predecesora: predInfo.predecesora,
+      };
+    });
 
   if (!supervises && operaciones.length === 0) {
     throw new DomainError({ status: 404, code: 'RECURSO_NO_DISPONIBLE', detail: 'La orden no tiene asignaciones visibles.' });
@@ -578,11 +643,19 @@ export async function obtenerResumenAvancesOrden(actor: Actor, ordenIdOrNumero: 
       ajustes: db.ajustesAvance.filter((aj) => aj.avanceId === a.id),
     }));
 
+  const comp = db.componentes.find((c) => c.id === orden.componenteId);
+  const reportesMaterial = [...(db.reportesMaterialPlanta ?? [])]
+    .filter((r) => r.ordenId === orden.id && operationIds.has(r.operacionId))
+    .sort((a, b) => b.reportadoEn.localeCompare(a.reportadoEn));
+
   return {
     orden: toOrdenListadoItem(db, orden),
     operaciones,
     avances,
     maquinas: db.maquinas.filter((m) => supervises || operaciones.some((op) => op.maquinaId === m.id))
       .map((m) => ({ id: m.id, nombre: m.nombre })),
+    materialBaseId: comp?.materialId ?? null,
+    materiales: db.materiales.map((m) => ({ id: m.id, nombre: m.nombre })),
+    reportesMaterial,
   };
 }

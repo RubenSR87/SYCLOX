@@ -19,15 +19,32 @@ export async function listTechnical(actor: Actor, key: string) {
   const order = requireScopedOrder(db, actor, key);
   const component = db.componentes.find((item) => item.id === order.componenteId);
   const preparations = (db.preparacionesTecnicas ?? []).filter((item) => item.ordenId === order.id)
-    .map(({ archivoId, ...item }) => ({
-      ...item, documento: db.archivos.find((file) => file.id === archivoId)?.nombreSeguro ?? 'Documento no disponible',
+    .map(({ archivoId, historial, ...item }) => ({
+      ...item,
+      documento: db.archivos.find((file) => file.id === archivoId)?.nombreSeguro ?? 'Documento no disponible',
+      historial: historial.map((entry) => ({
+        ...entry,
+        actorNombre: db.usuarios.find((u) => u.id === entry.actorId)?.nombre ?? entry.actorId,
+      })),
+    }));
+  const operations = db.operaciones
+    .filter((item) => item.ordenId === order.id)
+    .sort((a, b) => a.secuencia - b.secuencia)
+    .map((item) => ({
+      id: item.id,
+      secuencia: item.secuencia,
+      procesoNombre: db.procesos.find((p) => p.id === item.procesoId)?.nombre ?? item.procesoId,
+      maquinaNombre: db.maquinas.find((m) => m.id === item.maquinaId)?.nombre ?? item.maquinaId,
+      operarioNombre: db.usuarios.find((u) => u.id === item.operarioId)?.nombre ?? item.operarioId,
     }));
   return {
     orden: order.numeroOrden,
+    estadoOrden: order.estado,
     componente: component?.numeroParte ?? order.componenteId,
+    componenteNombre: component?.nombre ?? order.componenteId,
     planoVigente: component?.planoVigente?.revision ?? null,
     preparations,
-    operations: db.operaciones.filter((item) => item.ordenId === order.id).map(({ id, secuencia }) => ({ id, secuencia })),
+    operations,
     bindings: (db.instruccionesOperacion ?? []).filter((item) => preparations.some((prep) => prep.id === item.preparacionId)),
   };
 }

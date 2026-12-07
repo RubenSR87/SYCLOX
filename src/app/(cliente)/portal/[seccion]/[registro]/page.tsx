@@ -4,7 +4,11 @@ import {
   PortalPedidoDetail,
   PortalSolicitudDetail,
 } from '@/modules/portal/portal-views';
-import { obtenerCotizacionPortal, obtenerPedidoPortal } from '@/modules/portal/portal-service';
+import {
+  obtenerAceptacionCotizacionPortal,
+  obtenerCotizacionPortal,
+  obtenerPedidoPortal,
+} from '@/modules/portal/portal-service';
 import {
   obtenerSolicitudPortal,
   requirePortalRequestsActor,
@@ -26,7 +30,11 @@ export default async function PortalRecordPage({
       return { kind: 'solicitudes' as const, record: await obtenerSolicitudPortal(actor, registro) };
     }
     if (seccion === 'cotizaciones') {
-      return { kind: 'cotizaciones' as const, record: await obtenerCotizacionPortal(actor, registro) };
+      const [record, aceptacion] = await Promise.all([
+        obtenerCotizacionPortal(actor, registro),
+        obtenerAceptacionCotizacionPortal(actor, registro),
+      ]);
+      return { kind: 'cotizaciones' as const, record, aceptacion };
     }
     if (seccion === 'pedidos') {
       return { kind: 'pedidos' as const, record: await obtenerPedidoPortal(actor, registro) };
@@ -50,7 +58,7 @@ export default async function PortalRecordPage({
     return <PortalSolicitudDetail record={loaded.record} />;
   }
   if (loaded.kind === 'cotizaciones') {
-    return <PortalCotizacionDetail record={loaded.record} />;
+    return <PortalCotizacionDetail record={loaded.record} aceptacion={loaded.aceptacion} />;
   }
   return <PortalPedidoDetail record={loaded.record} />;
 }

@@ -39,26 +39,55 @@ export class DomainError extends Error {
   }
 }
 
-export function problemBody(error: DomainError) {
+interface DomainErrorLike {
+  name?: unknown;
+  status: number;
+  code: string;
+  title?: unknown;
+  message: string;
+  errors?: FieldError[];
+}
+
+function isDomainError(error: unknown): error is DomainError | DomainErrorLike {
+  if (error instanceof DomainError) return true;
+  if (!error || typeof error !== 'object') return false;
+  const candidate = error as Partial<DomainErrorLike>;
+  return (
+    candidate.name === 'DomainError' &&
+    typeof candidate.status === 'number' &&
+    Number.isFinite(candidate.status) &&
+    typeof candidate.code === 'string' &&
+    typeof candidate.message === 'string'
+  );
+}
+
+export function problemBody(error: DomainError | DomainErrorLike) {
+  const title =
+    typeof error.title === 'string' && error.title
+      ? error.title
+      : STATUS_TITLES[error.status] ?? 'Error';
   return {
     type: 'about:blank',
-    title: error.title,
+    title,
     status: error.status,
     detail: error.message,
     code: error.code,
-    ...(error.errors && error.errors.length > 0 ? { errors: error.errors } : {}),
+    ...(Array.isArray(error.errors) && error.errors.length > 0 ? { errors: error.errors } : {}),
   };
 }
 
 export function toProblemResponse(error: unknown, headers?: HeadersInit): NextResponse {
-  const domainError =
-    error instanceof DomainError
-      ? error
-      : new DomainError({
-          status: 500,
-          code: 'ERROR_INTERNO',
-          detail: 'Ocurrió un error inesperado al procesar la solicitud.',
-        });
+  let domainError: DomainError | DomainErrorLike;
+  if (isDomainError(error)) {
+    domainError = error;
+  } else {
+    console.error('[SYCLOX API 500]', error);
+    domainError = new DomainError({
+      status: 500,
+      code: 'ERROR_INTERNO',
+      detail: 'Ocurrió un error inesperado al procesar la solicitud.',
+    });
+  }
 
   const mergedHeaders = new Headers(headers);
   mergedHeaders.set('Content-Type', 'application/problem+json; charset=utf-8');

@@ -28,6 +28,10 @@ export default async function LoginPage({
 
   const demo = process.env.NODE_ENV === 'development' ? {
     named: namedDemoAccounts.map(({ email, name, function: label }) => ({ email, label: `${name} — ${label}` })),
+    clients: [
+      { label: 'Cliente Minera Sierra Sur', email: 'cliente.a@sierrasur.example' },
+      { label: 'Cliente Cordillera', email: 'cliente.b@cordillera.example' },
+    ],
   } : undefined;
   return <AccessView status={computedStatus} demo={demo} />;
 }

@@ -18,7 +18,7 @@ export function AccessView({
 }: {
   mode?: 'login' | 'recovery';
   status?: 'vencida' | 'sin-acceso';
-  demo?: { named: DemoChoice[] };
+  demo?: { named: DemoChoice[]; clients: DemoChoice[] };
 }) {
   const router = useRouter();
   const [email, setEmail] = useState('');
@@ -211,27 +211,32 @@ export function AccessView({
           <div className="access-demo">
             <strong>Demostración HANEX</strong>
             <p className="muted small">Elige una cuenta y escribe su contraseña de prueba.</p>
-            <details open>
-              <summary>Personas DEMO</summary>
-              <div className="actions">
-                {demo.named.map((account) => (
-                  <button
-                    key={account.email}
-                    type="button"
-                    disabled={submitting}
-                    className="button button--secondary"
-                    onClick={() => {
-                      setEmail(account.email);
-                      setPassword('');
-                      setErrorMessage(null);
-                      document.getElementById('contrasena')?.focus();
-                    }}
-                  >
-                    {account.label}
-                  </button>
-                ))}
-              </div>
-            </details>
+            {([
+              ['Personas DEMO', demo.named],
+              ['Clientes DEMO', demo.clients],
+            ] as const).map(([group, accounts]) => (
+              <details key={group} open>
+                <summary>{group}</summary>
+                <div className="actions">
+                  {accounts.map((account) => (
+                    <button
+                      key={account.email}
+                      type="button"
+                      disabled={submitting}
+                      className="button button--secondary"
+                      onClick={() => {
+                        setEmail(account.email);
+                        setPassword('');
+                        setErrorMessage(null);
+                        document.getElementById('contrasena')?.focus();
+                      }}
+                    >
+                      {account.label}
+                    </button>
+                  ))}
+                </div>
+              </details>
+            ))}
           </div>
         )}
       </section>

@@ -872,7 +872,8 @@ test('El acceso de desarrollo muestra las cuentas nominativas separadas y nunca 
     const html = await response.text();
     for (const label of ['Karen Morales Urbano — Planeamiento / PCP', 'Elsi Camarena — Asistencia administrativa',
       'Aldair — Preparación técnica y mecanizado', 'Javier Ortega Soto — Propietario / Dirección General', 'Cesia — Comercial',
-      'Jhuliana Morales Urbano — Contabilidad y administración financiera', 'Renzo Paredes Quispe — Control de calidad y metrología']) {
+      'Jhuliana Morales Urbano — Contabilidad y administración financiera', 'Renzo Paredes Quispe — Control de calidad y metrología',
+      'Clientes DEMO', 'Cliente Minera Sierra Sur', 'Cliente Cordillera']) {
       assert.ok(html.includes(label), label);
     }
     assert.ok(!html.includes('Cuentas técnicas de prueba'));
